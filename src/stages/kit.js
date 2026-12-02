@@ -41,7 +41,9 @@ export function stoneMaterial(textures, { base = 0x8d8a82, tile = 60, seam = 0.4
   const scF = wu.div(Ls);
   const sc = scF.floor();
   const H = mix(hash11(sc.add(9.9)).mul(0.6).add(0.75).mul(rowH), float(rowH), side);
-  const rr = wv.add(hash11(sc.add(3.3)).mul(H).mul(up)).div(H);
+  // 구역마다 줄이 살짝 기울어 판석이 정확한 직사각형이 되지 않게 한다는 뜻 (바닥 면만)
+  const skew = hash11(sc.add(1.7)).sub(0.5).mul(0.3).mul(up);
+  const rr = wv.add(hash11(sc.add(3.3)).mul(H).mul(up)).add(scF.fract().mul(Ls).mul(skew)).div(H);
   const row = rr.floor();
   const fv = rr.fract();
   const L = hash11(row.add(sc.mul(7.3))).mul(0.8).add(0.62).mul(len);   // 줄마다 판석 길이가 다르다는 뜻
@@ -60,7 +62,7 @@ export function stoneMaterial(textures, { base = 0x8d8a82, tile = 60, seam = 0.4
   const aa = fwidth(uv.x).add(fwidth(uv.y));
   const far = smoothstep(0.1, 0.45, aa);
   const near = float(1).sub(far);
-  const seamW = h3.mul(0.03).add(0.018);                  // 틈이 넓은 곳 좁은 곳이 섞인다는 뜻
+  const seamW = h3.mul(0.022).add(0.012);                  // 틈이 넓은 곳 좁은 곳이 섞인다는 뜻
   const seamLine = float(1).sub(smoothstep(seamW, max(aa.mul(0.7), float(0.012)).add(seamW), d));
   const bevel = float(1).sub(smoothstep(0, 0.13, d));
 
@@ -81,11 +83,11 @@ export function stoneMaterial(textures, { base = 0x8d8a82, tile = 60, seam = 0.4
   const moss = side.mul(float(1).sub(smoothstep(0, 0.75, gd))).mul(smoothstep(0.36, 0.68, A.g.add(B.g.mul(0.35))));
   tone = mix(tone, tone.mul(0.55).add(color(0x4d5a30).mul(0.3)), moss.mul(0.6));
   tone = tone.add(side.mul(smoothstep(0.8, 3.5, gd)).mul(0.022));
-  tone = mix(tone, vec3(dot(tone, vec3(0.3, 0.55, 0.15))), 0.2);   // 화강암은 노랗기보다 회색에 가깝다는 뜻
+  tone = mix(tone, vec3(dot(tone, vec3(0.3, 0.55, 0.15))), 0.4);   // 화강암은 노랗기보다 회색에 가깝다는 뜻
 
   // 이음매는 어두운 흙색, 군데군데 이끼가 낀다는 뜻
-  const seamCol = mix(baseC.mul(0.34), color(0x3f4a2a), smoothstep(0.5, 0.75, A.g).mul(0.5));
-  const seamAmt = seamLine.mul(min(float(0.5).add(seam), float(0.95)));
+  const seamCol = mix(baseC.mul(0.46), color(0x3f4a2a), smoothstep(0.5, 0.75, A.g).mul(0.5));
+  const seamAmt = seamLine.mul(Math.min(seam + 0.2, 0.72));
   tone = mix(tone, seamCol, seamAmt.mul(near));
   tone = tone.mul(float(1).sub(far.mul(0.07)));   // 멀리선 줄을 풀고 평균 어둡기만 남긴다는 뜻
 
@@ -109,12 +111,14 @@ export function paint(hex, rough = 0.8, metalness = 0) {
   const patch = vnoise(vec2(x.add(z).mul(0.37), y.mul(0.5)));
   const drip = smoothstep(0.55, 0.8, vnoise(vec2(across.mul(3.1), y.mul(0.09))));
   const gd = groundDist(y);
-  let tone = color(hex).mul(mix(float(0.86), float(1.1), patch)).mul(mix(float(0.9), float(1.06), grain)).mul(fine.sub(0.5).mul(0.14).add(1));
+  // 붉은 칠 같은 진한 색만 나뭇결이 세고, 회벽 같은 연한 색은 결을 죽인다는 뜻
+  const wood = Math.min(1, Math.max(0, (Math.max(base.r, base.g, base.b) - Math.min(base.r, base.g, base.b) - 0.15) / 0.3));
+  let tone = color(hex).mul(mix(float(0.86), float(1.1), patch)).mul(mix(float(1 - 0.03 - wood * 0.07), float(1.03 + wood * 0.05), grain)).mul(fine.sub(0.5).mul(0.05 + wood * 0.1).add(1));
   const gray = dot(tone, vec3(0.3, 0.55, 0.15));
   tone = mix(tone, vec3(gray), 0.16);                                      // 오래돼 바랜 색이라는 뜻
   tone = mix(tone, tone.mul(vec3(0.72, 0.68, 0.64)), drip.mul(0.5));
   tone = tone.mul(mix(float(0.66), float(1.0), smoothstep(0, 0.45, gd)));                // 바닥 가까이 때 탄 자리
-  tone = tone.add(smoothstep(0.6, 2.6, gd).mul(0.02));
+  tone = tone.add(smoothstep(0.6, 2.6, gd).mul(0.02)).mul(1 - wood * 0.1);   // 진한 칠은 오래돼 한 톤 가라앉는다는 뜻
   m.colorNode = tone;
   return m;
 }
@@ -161,7 +165,8 @@ export function tileMaterial(textures, { base = 0x34373c, rough = 0.62 } = {}) {
   const dy = positionLocal.y.add(0.25).div(0.5).fract().sub(0.5).mul(0.5);
   const disc = float(1).sub(smoothstep(0.07, 0.085, dx.mul(dx).add(dy.mul(dy)).sqrt()));
   const eave = mix(color(base).mul(0.62), color(0x84857e).mul(mix(float(0.8), float(1.05), h)), disc);
-  m.colorNode = mix(tone, color(0xff00ff), rim);
+  m.colorNode = mix(tone, eave, rim);
+  m.roughnessNode = mix(float(rough), float(1), rim);                 // 처마 끝 면에 햇빛이 번쩍이지 않게 거칠게 둔다는 뜻
   return m;
 }
 
@@ -267,10 +272,10 @@ export function rafterUnderside() {
   const round = sin(f.clamp(0, 1).mul(3.14159));                      // 둥근 단면이라 가운데가 밝다는 뜻
   const far = farness(lane, 0.3, 0.7);
   const h = hash11(id.add(2.2));
-  const rafterCol = mix(color(0x2b6b58), color(0xa23a2c), step(0.72, h));
-  let col = mix(color(0x14181a), rafterCol.mul(round.mul(0.45).add(0.7)), body.mul(float(1).sub(far)).add(far.mul(0.5)));
-  col = col.mul(mix(float(0.75), float(1.1), vnoise(positionWorld.xz.mul(0.7))));
-  m.colorNode = col.mul(0.66);
+  const rafterCol = mix(mix(color(0x23463d), color(0x2c5a4c), step(0.5, h)), color(0x7d3329), step(0.82, h));
+  let col = mix(color(0x0e1112), rafterCol.mul(round.mul(0.45).add(0.65)), body.mul(float(1).sub(far)).add(far.mul(0.45)));
+  col = col.mul(mix(float(0.7), float(1.1), vnoise(positionWorld.xz.mul(0.7))));
+  m.colorNode = col.mul(0.8);
   return m;
 }
 

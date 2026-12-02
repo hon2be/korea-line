@@ -98,13 +98,14 @@ add('C10', 'R18', leaks.length ? 'FAIL' : 'PASS', leaks.length ? `개인 주소�
 const OWN_DIRS = ['src/stages', 'src/director', 'src/ui', 'src/physics', 'src/water'];
 const ownFiles = [...OWN_DIRS.flatMap((d) => walk(d)), 'src/main.js'].filter((f) => f.endsWith('.js') && existsSync(join(ROOT, f)));
 let englishComments = 0;
+const englishAt = [];   // 어디서 걸렸는지 알려 주려고 파일:줄 번호를 모은다는 뜻
 for (const f of ownFiles) {
-  for (const line of read(f).split('\n')) {
+  for (const [n, line] of read(f).split('\n').entries()) {
     const m = line.match(/^\s*(?:\/\/|\/\*\*?|\*)\s?(.*)$/);
     if (!m) continue;
     const text = m[1].replace(/\*\/\s*$/, '').trim();
     if (text.length < 14 || /[가-힣]/.test(text) || /eslint|https?:/.test(text)) continue;
-    if ((text.match(/[A-Za-z]{3,}/g) || []).length >= 3) englishComments++;
+    if ((text.match(/[A-Za-z]{3,}/g) || []).length >= 3) { englishComments++; englishAt.push(`${f}:${n + 1}`); }
   }
 }
 const flatFiles = ['src/stages/geunjeongjeon.js', 'src/stages/parts.js'].filter((f) => existsSync(join(ROOT, f)));
@@ -122,7 +123,7 @@ if (!existsSync(BASELINE)) {
   add('C12', 'R07', 'WARN', `baseline 없음. 현재 단색 paint() 호출 ${flatPaint}곳`);
 } else {
   const base = JSON.parse(readFileSync(BASELINE, 'utf8'));
-  add('C11', 'R15', englishComments > base.englishComments ? 'FAIL' : 'PASS', `영어 주석 ${englishComments}줄 (기준선 ${base.englishComments}, 늘면 실패)`);
+  add('C11', 'R15', englishComments > base.englishComments ? 'FAIL' : 'PASS', `영어 주석 ${englishComments}줄 (기준선 ${base.englishComments}, 늘면 실패)${englishComments > base.englishComments ? ` → ${englishAt.slice(0, 5).join(', ')}` : ''}`);
   add('C12', 'R07', flatPaint > base.flatPaint ? 'FAIL' : 'PASS', `단색 paint() 호출 ${flatPaint}곳 (기준선 ${base.flatPaint}, 늘면 실패)`);
 }
 
