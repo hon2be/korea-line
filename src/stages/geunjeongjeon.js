@@ -6,22 +6,25 @@ import { buildScenery } from './scenery.js';
 import { outerGround } from './scenery-ground.js';
 import {
   stoneMaterial, paint, tileMaterial, dancheongBand, mesh, GRANITE,
-  woodColumn, woodBeam, plasterWall, yangseong, marbleStone, vcolWeathered,
+  woodColumn, woodBeam, plasterWall, yangseong, marbleStone, vcolWeathered, dancheongGongpo, dancheongBoard,
 } from './kit.js';
 import {
   Batch, instanced, buildHall, xf, tintPaint, plaqueMaterial,
-  balusterGeo, seosuGeo, deumeGeo, hyangroGeo, pumgyeGeo,
+  deumeGeo, hyangroGeo,
 } from './parts.js';
+import {
+  bevelGeo, lodChunks, seosuDetailGeo, seosuFarGeo, balusterSegGeo, pumgyeShapeGeo, bonghwangGeo, isuGeo,
+} from './parts-detail.js';
 
 const TIER = 1.36;         // 월대 한 단 높이. 상하 합 2.72m 에 맞췄다는 뜻 (계단 여섯 칸이면 한 칸 약 0.23m)
 // 중층 본당: 아래층은 기둥 높이를 낮추고 처마를 깊게, 위층은 한 칸 안으로 들인다는 뜻
 const HALL_LOWER = {
   bays: [5.29, 6.53, 6.84, 6.53, 5.29], baysZ: [5.29, 3.42, 3.42, 3.42, 5.29],   // 정면 17·21·22·21·17척, 측면 17·11·11·11·17척
-  colH: 4.84, ovh: 5.2, rise: 2.8, run: 6.5, open: [0, 2, 4], lift: 0.8, swell: 0.7, kx: 1.3,
+  colH: 4.84, ovh: 5.2, rise: 2.8, run: 6.5, open: [0, 2, 4], lift: 0.8, swell: 0.7, kx: 1.3, nearWindows: true,
 };
 const HALL_UPPER = {
   bays: [3.9, 6.53, 6.84, 6.53, 3.9], baysZ: [3.89, 3.42, 3.42, 3.42, 3.89],   // 위층은 모서리 퇴칸만 줄어 폭이 아래의 0.91배
-  colH: 4.1, ovh: 5.0, rise: 4.6, scale: 0.85, pad: false, lift: 0.9, swell: 0.7, kx: 1.4, plaque: {},
+  colH: 4.1, ovh: 5.0, rise: 4.6, scale: 0.85, pad: false, lift: 0.9, swell: 0.7, kx: 1.4, plaque: {}, nearWindows: true,
 };
 
 export function build({ textures }) {
@@ -40,7 +43,10 @@ export function build({ textures }) {
     plaque: plaqueMaterial(), plaqueFrame: tintPaint(0x14100c, 0.6),
     vcol: vcolWeathered(textures), vcolDouble: vcolWeathered(textures, { double: true }),
     tint: tintPaint(0xffffff, 0.7), makse: tintPaint(0x9a9d97, 0.55),
+    board: dancheongBoard(textures),
   };
+  const gongpoMats = new Map();   // 공포 재질은 단 수마다 하나씩이라는 뜻
+  M.gongpoMat = (t) => { if (!gongpoMats.has(t)) gongpoMats.set(t, dancheongGongpo(textures, { tiers: t })); return gongpoMats.get(t); };
   const rng = new Rng(11);
 
   // ---------- 땅: 바깥은 흙, 조정은 박석 ----------
@@ -54,32 +60,64 @@ export function build({ textures }) {
   yard.position.set(0, 0, 55);
   root.add(yard);
 
+  // 박석: 월대 앞 가까운 구간은 돌 한 장씩 (두께 0.12, 살짝 기울고 높이가 제각각). 멀어지면 위의 평면만 남는다는 뜻
+  const pave = [], paveC = [];
+  const hues = [0xdcdde2, 0xcdced4, 0xe6e6e8, 0xc4c5cc, 0xd4d4d8];
+  for (let z = 35.2; z < 66; ) {
+    const rowH = rng.range(0.85, 1.35);
+    for (let x = -14 - rng.range(0, 1.2); x < 14; ) {
+      const w = rng.range(0.9, 1.9), cx = x + w / 2;
+      x += w;
+      if (Math.abs(cx) < 3.5 + w / 2) continue;                   // 어도 자리는 비운다
+      pave.push(xf(cx, -0.05 + rng.range(-0.008, 0.008), z + rowH / 2, rng.range(-0.007, 0.007), 0, rng.range(-0.007, 0.007), w - 0.05, 1, rowH - 0.05));
+      paveC.push(new THREE.Color(rng.pick(hues)));
+    }
+    z += rowH;
+  }
+  lodChunks(root, [{ geo: bevelGeo(1, 0.12, 1, 0.02), dist: 0 }, { geo: null, dist: 36 }], stoneMaterial(textures, { base: 0x8f8f93, seam: 0 }), pave, { chunk: 8, colors: paveC });
+
   // ---------- 월대: 2단. 지대석 · 면석 · 갑석을 겹쳐 쌓는다는 뜻 ----------
   // 크기는 궁궐지 척수(1척 0.311m)를 미터로 옮긴 값. 동서 폭은 건물 30.5m 에 양옆 4.9m 와 4.8m 씩이라는 뜻
   const UP = { x0: -20.2, x1: 20.2, z0: -15.6, z1: 26.0 };
   const LO = { x0: -25.0, x1: 25.0, z0: -20.4, z1: 32.4 };
+  // 면석은 장대석 두 단을 어긋나게 쌓는다. 가까울 때만 그리고 멀면 안쪽 몸체 상자만 남긴다는 뜻
+  const faceStones = [], faceStoneC = [];
+  const STONE_L = 1.5, STONE_H = 0.46, STONE_D = 0.46;
   const tier = (r, y) => {
     const w = r.x1 - r.x0, d = r.z1 - r.z0, cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
-    S.box(stoneDark, w + 0.9, 0.22, d + 0.9, cx, y, cz);
-    S.box(stoneLight, w, TIER - 0.08, d, cx, y, cz);
-    S.box(stone, w + 0.5, 0.2, d + 0.5, cx, y + TIER - 0.2, cz);
-    S.box(stoneLight, w + 0.3, 0.12, d + 0.3, cx, y + TIER - 0.3, cz);   // 갑석 밑을 한 단 깎아 모서리가 둥글게 보인다는 뜻
+    S.slab(stoneDark, w + 0.9, 0.22, d + 0.9, cx, y, cz, { b: 0.04 });                       // 지대석
+    S.slab(stoneLight, w - 0.1, TIER - 0.08, d - 0.1, cx, y, cz, { b: 0.02 });                // 몸체(장대석 뒤에 숨는다)
+    // 갑석: 윗면은 넓고 아래는 한 단 깎은 두 겹, 모서리는 베벨
+    S.slab(stone, w + 0.5, 0.2, d + 0.5, cx, y + TIER - 0.2, cz, { b: 0.05 });
+    S.slab(stoneLight, w + 0.3, 0.12, d + 0.3, cx, y + TIER - 0.3, cz, { b: 0.03 });
+    const run = (len, put) => {
+      const n = Math.max(1, Math.round(len / STONE_L));
+      for (let k = 0; k < n; k++) put(((k + 0.5) / n) * len - len / 2, len / n);
+    };
+    for (let c = 0; c < 2; c++) {
+      const yy = y + 0.2 + c * (STONE_H - 0.02) + STONE_H / 2;
+      const off = c ? 0.5 : 0;
+      const jit = () => rng.range(-0.012, 0.012);
+      for (const sz of [-1, 1]) {
+        run(w - 2 * STONE_D, (u, l) => { faceStones.push(xf(cx + u + off * (l / 3) + jit(), yy, cz + sz * (d / 2 - STONE_D / 2 + 0.01), 0, 0, 0, l / STONE_L, 1, 1)); });
+        run(d - 2 * STONE_D, (u, l) => { faceStones.push(xf(cx + sz * (w / 2 - STONE_D / 2 + 0.01), yy, cz + u + off * (l / 3) + jit(), 0, PI / 2, 0, l / STONE_L, 1, 1)); });
+      }
+      // 모서리는 한 덩이 우석
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) faceStones.push(xf(cx + sx * (w / 2 - STONE_D / 2 + 0.01), yy, cz + sz * (d / 2 - STONE_D / 2 + 0.01), 0, 0, 0, STONE_D / STONE_L * 1.04, 1, 1.04));
+    }
   };
   tier(LO, 0);
   tier(UP, TIER);
+  lodChunks(root, [{ geo: bevelGeo(STONE_L, STONE_H, STONE_D, 0.03), dist: 0 }, { geo: null, dist: 45 }], stoneLight, faceStones, { chunk: 10 });
   const floorY = TIER * 2;
 
-  // 이수(용 머리 배수구): 하월대 옆면에 일정 간격으로 내민다는 뜻
-  const spout = (x, z, yaw) => {
-    S.frame = xf(x, 0, z, 0, yaw, 0);
-    S.box(stoneLight, 0.4, 0.34, 0.9, 0, TIER * 0.55, 0);
-    S.box(stone, 0.36, 0.22, 0.34, 0, TIER * 0.55 + 0.34, 0.42);
-    S.box(stoneDark, 0.2, 0.12, 0.1, 0, TIER * 0.55 + 0.08, 0.92);
-    S.frame = null;
-  };
-  for (let x = -21; x <= 21; x += 7) if (Math.abs(x) > 6) spout(x, LO.z1 + 0.5, 0);
-  for (let x = -21; x <= 21; x += 7) if (Math.abs(x) > 5) spout(x, LO.z0 - 0.5, PI);
-  for (let z = -14; z <= 28; z += 7) if (Math.abs(z - 0) > 9.5) { spout(LO.x1 + 0.5, z, PI / 2); spout(LO.x0 - 0.5, z, -PI / 2); }
+  // 이수(용 머리 배수구): 하월대 옆면에 일정 간격으로 내민다는 뜻 (옆모습 윤곽을 압출한 용머리)
+  const isu = [];
+  const spout = (x, z, yaw) => isu.push(xf(x, TIER * 0.45, z, 0, yaw, 0));
+  for (let x = -21; x <= 21; x += 7) if (Math.abs(x) > 6) spout(x, LO.z1 + 0.3, 0);
+  for (let x = -21; x <= 21; x += 7) if (Math.abs(x) > 5) spout(x, LO.z0 - 0.3, PI);
+  for (let z = -14; z <= 28; z += 7) if (Math.abs(z - 0) > 9.5) { spout(LO.x1 + 0.3, z, PI / 2); spout(LO.x0 - 0.3, z, -PI / 2); }
+  root.add(instanced(isuGeo(), stoneLight, isu));
 
   // 계단: 한 단마다 남 1 · 북 1 · 동 2 · 서 2 곳(경복궁영건일기). 6칸, 한 칸 높이 약 0.2m 라는 뜻
   // 양옆은 소맷돌(계단 옆 벽)이 계단처럼 따라 올라가고, 맨 아래에는 용머리가 나온다
@@ -90,8 +128,8 @@ export function build({ textures }) {
     for (let k = 0; k < steps; k++) {
       const depth = (steps - k) * run + 0.4;
       const zc = -0.4 + depth / 2;
-      S.box(stoneLight, width, rise * (k + 1), depth, 0, 0, zc);
-      for (const s of [-1, 1]) S.box(stone, 0.46, rise * (k + 1) + 0.42, depth, s * (width / 2 + 0.1), 0, zc);
+      S.slab(stoneLight, width, rise * (k + 1), depth, 0, 0, zc);
+      for (const s of [-1, 1]) S.slab(stone, 0.46, rise * (k + 1) + 0.42, depth, s * (width / 2 + 0.1), 0, zc);
     }
     // 소맷돌 위를 비스듬한 돌로 덮어 계단 따라 매끈하게 내려오게 한다는 뜻 (아래는 계단식 벽이라 틈이 안 생긴다)
     // 코너(계단 앞모서리)를 잇는 선은 맨 윗단 높이 h 에서 한 칸(rise) 더 올라간 곳을 지난다
@@ -101,14 +139,14 @@ export function build({ textures }) {
       const zt = -0.3, zb = tot + 0.2, zc = (zt + zb) / 2, ln = (zb - zt) / cs;
       for (const s of [-1, 1]) {
         S.frame = new THREE.Matrix4().multiplyMatrices(F, xf(s * (width / 2 + 0.1), lineY(zc) + 0.27 * cs, zc + 0.27 * sn, an, 0, 0));
-        S.box(stone, 0.5, 0.3, ln, 0, -0.15, 0);
-        S.box(stoneLight, 0.34, 0.06, ln - 0.1, 0, 0.15, 0);
+        S.slab(stone, 0.5, 0.3, ln, 0, -0.15, 0);
+        S.slab(stoneLight, 0.34, 0.06, ln - 0.1, 0, 0.15, 0);
       }
       S.frame = F;
     }
     for (const s of [-1, 1]) {
-      S.box(stoneDark, 0.4, 0.34, 0.5, s * (width / 2 + 0.1), 0, steps * run + 0.2);
-      S.box(stoneDark, 0.3, 0.2, 0.26, s * (width / 2 + 0.1), 0.34, steps * run + 0.28);
+      S.slab(stoneDark, 0.4, 0.34, 0.5, s * (width / 2 + 0.1), 0, steps * run + 0.2);
+      S.slab(stoneDark, 0.3, 0.2, 0.26, s * (width / 2 + 0.1), 0.34, steps * run + 0.28);
     }
     S.frame = null;
     if (!way) return;
@@ -116,12 +154,10 @@ export function build({ textures }) {
     {
       const zt = 0.3, zb = tot + 0.15, zc = (zt + zb) / 2, ln = (zb - zt) / cs;
       S.frame = new THREE.Matrix4().multiplyMatrices(F, xf(0, lineY(zc) - 0.18, zc, an, 0, 0));
-      S.box(stoneDark, 2.8, 0.5, ln, 0, -0.25, 0);
-      // 봉황 양각이 있는 자리를 네모 틀 두 겹으로 표시한다는 뜻
-      for (const t of [-0.3, 0, 0.3]) {
-        S.box(stone, 1.9, 0.04, ln * 0.24, 0, 0.25, t * ln);
-        S.box(stoneLight, 1.4, 0.05, ln * 0.14, 0, 0.25, t * ln);
-      }
+      S.slab(stoneDark, 2.8, 0.5, ln, 0, -0.25, 0);
+      // 가장자리 테두리 돌과 봉황 양각 판 (날개 편 새 윤곽을 압출한 것)
+      for (const sx of [-1, 1]) S.slab(stone, 0.14, 0.06, ln - 0.1, sx * 1.28, 0.25, 0, { b: 0.02 });
+      for (const t of [-0.3, 0, 0.3]) S.add(bonghwangGeo(), stoneLight, xf(0, 0.27, t * ln, 0, 0, 0, 1.45));
       S.frame = null;
     }
   };
@@ -134,23 +170,22 @@ export function build({ textures }) {
   ring(UP, TIER);
 
   // ---------- 난간: 하엽동자 + 지복석 + 엄지석, 법주 위에 서수상 ----------
-  const bGeo = balusterGeo(), sGeo = seosuGeo();
   const balusters = [], seosu = [];
   const rail = (x0, z0, x1, z1, y0, outYaw) => {
     const len = Math.hypot(x1 - x0, z1 - z0);
     const ry = Math.atan2(x1 - x0, z1 - z0);
     const F = xf(x0, y0, z0, 0, ry, 0);
     S.frame = F;
-    S.box(stone, 0.36, 0.2, len + 0.3, 0, 0, len / 2);
-    S.box(stone, 0.44, 0.22, len + 0.3, 0, 0.8, len / 2);
-    S.box(stoneLight, 0.3, 0.06, len + 0.3, 0, 1.02, len / 2);
+    S.slab(stone, 0.36, 0.2, len + 0.3, 0, 0, len / 2);
+    S.slab(stone, 0.44, 0.22, len + 0.3, 0, 0.8, len / 2);
+    S.slab(stoneLight, 0.3, 0.06, len + 0.3, 0, 1.02, len / 2);
     const n = Math.max(1, Math.round(len / 3.9));
     for (let k = 0; k <= n; k++) {
       const s = (k * len) / n;
-      S.box(stone, 0.54, 0.24, 0.54, 0, 0, s);
-      S.box(stone, 0.4, 1.0, 0.4, 0, 0.24, s);
-      S.box(stoneLight, 0.52, 0.12, 0.52, 0, 1.22, s);
-      S.box(stoneLight, 0.34, 0.1, 0.34, 0, 1.34, s);
+      S.slab(stone, 0.54, 0.24, 0.54, 0, 0, s);
+      S.slab(stone, 0.4, 1.0, 0.4, 0, 0.24, s);
+      S.slab(stoneLight, 0.52, 0.12, 0.52, 0, 1.22, s);
+      S.slab(stoneLight, 0.34, 0.1, 0.34, 0, 1.34, s);
       seosu.push(new THREE.Matrix4().multiplyMatrices(F, xf(0, 1.44, s, 0, outYaw - ry, 0, 1.55)));
       if (k < n) {
         const seg = len / n, m = Math.max(1, Math.floor((seg - 0.5) / 0.5));
@@ -173,8 +208,9 @@ export function build({ textures }) {
   };
   doRail(LO, TIER, [[-4.25, 4.25]], [[-2.85, 2.85]], [[-9.25, -4.75], [4.75, 9.25]]);
   doRail(UP, floorY, [[-4.25, 4.25]], [[-2.85, 2.85]], [[-9.25, -4.75], [4.75, 9.25]]);
-  root.add(instanced(bGeo, stone, balusters));
-  root.add(instanced(sGeo, stoneLight, seosu));
+  // 하엽동자와 서수는 가까우면 상세형, 멀면 단순형이라는 뜻 (그림자는 단순형만)
+  lodChunks(root, [{ geo: balusterSegGeo(16), dist: 0 }, { geo: balusterSegGeo(6, true), dist: 26 }], stone, balusters, { chunk: 9 });
+  lodChunks(root, [{ geo: seosuDetailGeo(), dist: 0 }, { geo: seosuFarGeo(), dist: 30 }], stoneLight, seosu, { chunk: 12 });
 
   // ---------- 본당 ----------
   const hall = buildHall({ M, seed: 3, lower: HALL_LOWER, upper: HALL_UPPER });
@@ -184,7 +220,7 @@ export function build({ textures }) {
   // ---------- 월대 위 소품: 드므(큰 청동 항아리) · 향로 ----------
   const bronze = tintPaint(0x4b3f29, 0.5, 0.4);
   const deume = [], hyangro = [];
-  const pedestal = (x, y, z, w) => { S.box(stoneDark, w, 0.5, w, x, y, z); S.box(stone, w + 0.5, 0.18, w + 0.5, x, y, z); };
+  const pedestal = (x, y, z, w) => { S.slab(stoneDark, w, 0.5, w, x, y, z); S.slab(stone, w + 0.5, 0.18, w + 0.5, x, y, z); };
   for (const s of [-1, 1]) {
     pedestal(s * 15.5, floorY, 19.5, 1.7);
     deume.push(xf(s * 15.5, floorY + 0.2, 19.5, 0, 0, 0, 1.05));
@@ -200,11 +236,11 @@ export function build({ textures }) {
 
   // ---------- 어도와 품계석 ----------
   // 어도는 가운데 줄이 한 뼘 높고 양옆이 낮은 세 줄 길이라는 뜻
-  S.box(stoneLight, 3.4, 0.22, 61, 0, 0, 65.5);
-  S.box(stone, 1.7, 0.13, 61, -2.55, 0, 65.5);
-  S.box(stone, 1.7, 0.13, 61, 2.55, 0, 65.5);
+  S.slab(stoneLight, 3.4, 0.22, 61, 0, 0, 65.5);
+  S.slab(stone, 1.7, 0.13, 61, -2.55, 0, 65.5);
+  S.slab(stone, 1.7, 0.13, 61, 2.55, 0, 65.5);
   const rank = [], tabs = [];
-  const tabGeo = new THREE.BoxGeometry(0.26, 0.36, 0.03);
+  const tabGeo = bevelGeo(0.26, 0.36, 0.045, 0.012);
   for (let i = 0; i < 12; i++) {
     for (const sd of [-1, 1]) {
       const z = 42 + i * 4.1 + rng.range(-0.04, 0.04);
@@ -215,9 +251,9 @@ export function build({ textures }) {
     }
   }
   const marble = marbleStone(textures);
-  root.add(instanced(pumgyeGeo(), marble, rank.slice(1)));
-  root.add(instanced(pumgyeGeo(), marbleStone(textures, { base: 0xd8cba0 }), rank.slice(0, 1)));
-  root.add(instanced(tabGeo, M.tint, tabs, { colors: tabs.map(() => new THREE.Color(0x2b2824)), cast: false }));
+  root.add(instanced(pumgyeShapeGeo(), marble, rank.slice(1)));
+  root.add(instanced(pumgyeShapeGeo(), marbleStone(textures, { base: 0xd8cba0 }), rank.slice(0, 1)));
+  root.add(instanced(tabGeo, M.tint, tabs, { colors: tabs.map(() => new THREE.Color(0x4a443c)), cast: false }));
   // 조정 박석 사이 배수 홈: 가늘고 어두운 줄을 몇 가닥 긋는다는 뜻
   const drain = new Batch();
   for (let k = 0; k < 6; k++) {
@@ -237,7 +273,7 @@ export function build({ textures }) {
     });
     cor.group.rotation.y = yaw;
     cor.group.position.set(cx, 0.9, (z0 + z1) / 2);
-    S.box(stone, 9.4, 0.9, z1 - z0 + 2.4, cx, 0, (z0 + z1) / 2);
+    S.slab(stone, 9.4, 0.9, z1 - z0 + 2.4, cx, 0, (z0 + z1) / 2);
     root.add(cor.group);
   };
   corridor(-60, -12, 98, PI / 2);
@@ -246,20 +282,20 @@ export function build({ textures }) {
   // ---------- 근정문 ----------
   const gate = buildHall({
     M, seed: 8,
-    lower: { bays: [5.2, 6.4, 5.2], baysZ: [3.6, 3.6], colH: 4.0, ovh: 4.0, rise: 2.6, run: 4.5, tiers: 3, doors: 'void', open: [1], openBoth: true, lift: 0.7, swell: 0.6, kx: 1.2 },
-    upper: { bays: [4.4, 5.8, 4.4], baysZ: [3.2, 3.2], colH: 3.4, ovh: 4.0, rise: 4.0, scale: 0.7, tiers: 3, pad: false, lift: 0.8, swell: 0.6, kx: 1.3 },
+    lower: { bays: [5.2, 6.4, 5.2], baysZ: [3.6, 3.6], colH: 4.0, ovh: 4.0, rise: 2.6, run: 4.5, tiers: 3, doors: 'void', open: [1], openBoth: true, leaves: true, nearWindows: true, lift: 0.7, swell: 0.6, kx: 1.2 },
+    upper: { bays: [4.4, 5.8, 4.4], baysZ: [3.2, 3.2], colH: 3.4, ovh: 4.0, rise: 4.0, scale: 0.7, tiers: 3, pad: false, lift: 0.8, swell: 0.6, kx: 1.3, nearWindows: true },
   });
   gate.group.position.set(0, 0.8, 103);
-  S.box(stoneLight, 30, 0.8, 14, 0, 0, 103);
-  S.box(stone, 31, 0.2, 15, 0, 0.6, 103);
+  S.slab(stoneLight, 30, 0.8, 14, 0, 0, 103);
+  S.slab(stone, 31, 0.2, 15, 0, 0.6, 103);
   stairs(0, 96.4, PI, 9, 0, false, 0.8);
   root.add(gate.group);
   // 문 양옆으로 이어지는 낮은 담. 위에 기와 모자를 씌운다는 뜻
   const wallB = new Batch();
   const wall = (cx) => {
-    S.box(stoneDark, 41, 0.7, 1.9, cx, 0, 103);
+    S.slab(stoneDark, 41, 0.7, 1.9, cx, 0, 103);
     wallB.box(M.plaster, 40, 3.6, 1.1, cx, 0.6, 103);
-    S.box(stoneDark, 40, 0.18, 1.5, cx, 4.1, 103);
+    S.slab(stoneDark, 40, 0.18, 1.5, cx, 4.1, 103);
   };
   wall(-36); wall(36);
   wallB.flush(root);

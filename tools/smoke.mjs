@@ -58,7 +58,7 @@ try {
   // 3. 헤드리스 Chrome 을 디버그 포트 자동 배정으로 띄운다
   mkdirSync(profile, { recursive: true });
   chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--enable-unsafe-webgpu',
-    '--window-size=1600,900', '--no-first-run', '--mute-audio', 'about:blank'], { stdio: 'ignore' });
+    '--window-size=1600,900', '--no-first-run', '--mute-audio', '--disable-frame-rate-limit', '--disable-gpu-vsync', 'about:blank'], { stdio: 'ignore' });
   const portFile = join(profile, 'DevToolsActivePort');
   for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(100);
   if (!existsSync(portFile)) fail('Chrome 디버그 포트가 열리지 않음');

@@ -4,9 +4,9 @@
 import * as THREE from 'three/webgpu';
 import { Mesh3, rgb, hash2, setBasis, chunkedLod } from './roof-util.js';
 
-export const PW = 0.30;      // 암키와 한 장 폭 (수키와 줄 간격)
-export const TL = 0.26;      // 한 줄이 비치는 길이
-const R_SU = 0.085;          // 수키와 반지름
+export const PW = 0.34;      // 암키와 한 장 폭 (수키와 줄 간격)
+export const TL = 0.28;      // 한 줄이 비치는 길이
+const R_SU = 0.092;          // 수키와 반지름
 
 const V = () => new THREE.Vector3();
 
@@ -18,7 +18,7 @@ export function tilePairGeo(detail = 2) {
   const white = [1, 1, 1];
 
   // 암키와: 가장자리가 살짝 올라온 얕은 홈통. 윗끝은 다음 줄에 덮여 어둡다
-  const segX = detail >= 2 ? 4 : 2, cd = 0.026, t = 0.02;
+  const segX = detail >= 2 ? 4 : 1, cd = 0.034, t = 0.02;
   const zs = [-L / 2 - 0.05, L / 2];
   const idx = [];
   for (let zi = 0; zi < zs.length; zi++) {
@@ -45,7 +45,7 @@ export function tilePairGeo(detail = 2) {
   }
 
   // 수키와: 엎어 놓은 반원통. 처마 쪽이 굵고 윗끝이 가늘어 윗줄 수키와 속으로 들어간다는 뜻
-  const nA = detail >= 2 ? 6 : 3;
+  const nA = detail >= 2 ? 6 : 2;
   const zLo = L / 2 + 0.05, zHi = -L / 2 - 0.09;
   const cx = w / 2;
   const rings = [];
@@ -53,15 +53,15 @@ export function tilePairGeo(detail = 2) {
     const ring = [];
     for (let k = 0; k <= nA; k++) {
       const a = (k / nA) * Math.PI;                    // 오른쪽 바닥에서 왼쪽 바닥으로
-      const y = Math.sin(a) * r * 1.12 + yAt(z) + 0.005;
+      const y = Math.sin(a) * r * 1.3 + yAt(z) + 0.005;
       const sh = 0.5 + 0.5 * Math.sin(a);              // 꼭대기가 밝고 옆구리는 어둡다는 뜻
       ring.push(m.v(cx + Math.cos(a) * r, y, z, white, (z === zHi ? 0.4 : 0.55) + 0.6 * sh * (z === zHi ? 0.7 : 1)));
     }
     rings.push(ring);
   }
   for (let k = 0; k < nA; k++) {
-    m.tri(rings[0][k], rings[1][k], rings[0][k + 1]);
-    m.tri(rings[0][k + 1], rings[1][k], rings[1][k + 1]);
+    m.tri(rings[0][k], rings[0][k + 1], rings[1][k]);
+    m.tri(rings[0][k + 1], rings[1][k + 1], rings[1][k]);
   }
   if (detail >= 2) {
     // 처마 쪽 끝 마구리: 속이 빈 기와의 어두운 단면
@@ -82,18 +82,18 @@ export function sumaksaeGeo(simple = false) {
     const c = m.v(0, cy, z, white, k);
     const ids = [];
     for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; ids.push(m.v(Math.cos(a) * r, cy + Math.sin(a) * r, z, white, k * 0.9)); }
-    for (let i = 0; i < n; i++) m.tri(c, ids[(i + 1) % n], ids[i]);
+    for (let i = 0; i < n; i++) m.tri(c, ids[i], ids[(i + 1) % n]);
   };
   const cyl = (r, z0, z1, k, n = 10) => {
     const A = [], B = [];
     for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; A.push(m.v(Math.cos(a) * r, cy + Math.sin(a) * r, z0, white, k * 0.6)); B.push(m.v(Math.cos(a) * r, cy + Math.sin(a) * r, z1, white, k)); }
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; m.tri(A[i], B[i], A[j]); m.tri(A[j], B[i], B[j]); }
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; m.tri(A[i], A[j], B[i]); m.tri(A[j], B[j], B[i]); }
   };
   // 뒤쪽 수키와 몸통
   const nA = simple ? 2 : 6, len = 0.2;
   const ring = (z, r) => { const out = []; for (let k = 0; k <= nA; k++) { const a = (k / nA) * Math.PI; out.push(m.v(Math.cos(a) * r, Math.sin(a) * r * 0.92, z, white, 0.55 + 0.45 * Math.sin(a))); } return out; };
   const a0 = ring(-len, R_SU * 0.9), a1 = ring(0, R_SU);
-  for (let k = 0; k < nA; k++) { m.tri(a0[k], a1[k], a0[k + 1]); m.tri(a0[k + 1], a1[k], a1[k + 1]); }
+  for (let k = 0; k < nA; k++) { m.tri(a0[k], a0[k + 1], a1[k]); m.tri(a0[k + 1], a1[k + 1], a1[k]); }
   if (simple) { disc(0.088, 0.02, 0.9, 8); return m.toGeometry(); }
   // 문양 판: 바깥 테두리 → 솟은 고리 → 안쪽 판 → 가운데 꽃술. 각각 조금씩 앞으로 나온다
   cyl(0.088, 0, 0.026, 0.85);
@@ -122,16 +122,16 @@ export function amaksaeGeo(simple = false) {
   for (let i = 0; i <= seg; i++) {
     const u = -1 + (2 * i) / seg, x = (u * w) / 2;
     const y0 = 0.026 * u * u + 0.012;
-    const drop = 0.12 * (1 - Math.pow(Math.abs(u), 1.5)) + 0.025;
+    const drop = 0.075 * (1 - Math.pow(Math.abs(u), 1.5)) + 0.02;
     face[0].push(m.v(x, y0, 0, white, 0.95));
     face[1].push(m.v(x, y0 - drop, 0.006, white, 0.75 + 0.2 * (1 - Math.abs(u))));
   }
   for (let i = 0; i < seg; i++) { m.tri(face[0][i], face[1][i], face[0][i + 1]); m.tri(face[0][i + 1], face[1][i], face[1][i + 1]); }
   if (!simple) {
     // 가운데 솟은 무늬 판
-    const fc = m.v(0, -0.038, 0.012, white, 1.1);
+    const fc = m.v(0, -0.03, 0.012, white, 1.1);
     const ring = [];
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; ring.push(m.v(Math.cos(a) * 0.045, -0.038 + Math.sin(a) * 0.024, 0.006, white, 0.8)); }
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; ring.push(m.v(Math.cos(a) * 0.045, -0.03 + Math.sin(a) * 0.018, 0.006, white, 0.8)); }
     for (let i = 0; i < 6; i++) m.tri(fc, ring[(i + 1) % 6], ring[i]);
   }
   return m.toGeometry();
@@ -153,17 +153,17 @@ export function surfaceFrame(S, x, z, mode, ox, oz, e = 0.1) {
   return { p: _p, X: _X, Y: _n, Z: _Z };
 }
 
-const TILE_BASE = [0x59606a, 0x525962, 0x5e656e, 0x4a515a];
+const TILE_BASE = [0x56616d, 0x4f5a66, 0x5b6672, 0x47525e];
 const _col = new THREE.Color();
 
 /** 기와 한 줄의 색: 줄·장마다 톤이 다르고 가끔 새로 얹은 밝은 장과 이끼 낀 장이 섞인다는 뜻 */
 function tileColor(i, j, seed, out) {
-  const h = hash2(i, j, seed), h2 = hash2(i + 91, j + 17, seed), patch = hash2(i >> 2, j >> 2, seed + 5);
+  const h = hash2(i, j, seed), h2 = hash2(i + 91, j + 17, seed), patch = hash2(i >> 3, j >> 3, seed + 5);
   _col.set(TILE_BASE[Math.floor(h2 * 4) % 4]);
   let k = 0.8 + 0.4 * h + 0.22 * (patch - 0.5);
   if (hash2(i, j, seed + 3) > 0.985) k *= 1.55;      // 새로 얹은 밝은 기와
   out[0] = _col.r * k; out[1] = _col.g * k; out[2] = _col.b * k;
-  if (patch > 0.78) { out[0] *= 0.85; out[1] *= 1.08; out[2] *= 0.82; }   // 이끼 기운
+  if (patch > 0.82) { out[0] *= 0.92; out[1] *= 1.05; out[2] *= 0.9; }   // 이끼 기운
   return out;
 }
 
@@ -215,7 +215,6 @@ export function buildTiles(S, M, { seed = 1, reach = 1e9, chunk = 12, nearDist =
         const gx = front ? xc : s * t, gz = front ? s * t : xc;
         const fr = surfaceFrame(S, gx, gz, mode, front ? 0 : s, front ? s : 0);
         const h = hash2(ci, row, seed), h2 = hash2(ci + 7, row + 3, seed + 1), h3 = hash2(ci + 19, row + 11, seed + 2);
-        if (h3 > 0.996) { stepTo(TL); walked += TL; continue; }       // 빠진 기와 (밑 바탕이 보인다는 뜻)
         // 줄마다 높이·기울기 변주, 깨진 기와는 한쪽이 처진다
         const broken = h2 > 0.992;
         const pitch = (h - 0.5) * 0.05 + (broken ? 0.18 * (h3 - 0.5) * 6 : 0);
@@ -247,13 +246,21 @@ export function buildTiles(S, M, { seed = 1, reach = 1e9, chunk = 12, nearDist =
   return group;
 }
 
+/** 수막새(수키와 줄 위)와 암막새(그 옆 반 칸)를 한 쌍으로 묶은 지오메트리라는 뜻 (그리기 호출을 줄이려고) */
+function maksePairGeo(simple) {
+  const m = new Mesh3();
+  m.addGeo(sumaksaeGeo(simple), new THREE.Matrix4());
+  m.addGeo(amaksaeGeo(simple), new THREE.Matrix4().makeTranslation(PW / 2, 0, 0));
+  return m.toGeometry();
+}
+
 /** 처마 끝 줄: 수막새(수키와 끝 원판)와 암막새(암키와 끝 삼각 판)를 처마선을 따라 놓는다는 뜻 */
-export function buildMakse(S, M, { seed = 1, tint = 0xb8b9b2, chunk = 16 } = {}) {
-  const su = [], am = [];
+export function buildMakse(S, M, { seed = 1, tint = 0x7e8086, chunk = 40 } = {}) {
+  const list = [];
   const base = new THREE.Color(tint);
   const abs = Math.abs;
   const tmpEmit = V();
-  const emit = (list, fr, hh, kind) => {
+  const emit = (fr, hh) => {
     const beta = 0.2 + 0.05 * hh;      // 끝이 살짝 치켜올라간다는 뜻
     const Zr = _Zr.copy(fr.Z).multiplyScalar(Math.cos(beta)).addScaledVector(fr.Y, Math.sin(beta));
     const Yr = _Yr.copy(fr.Y).multiplyScalar(Math.cos(beta)).addScaledVector(fr.Z, -Math.sin(beta));
@@ -267,22 +274,15 @@ export function buildMakse(S, M, { seed = 1, tint = 0xb8b9b2, chunk = 16 } = {})
     const half = front ? S.ex : S.ez;
     const nc = Math.ceil(half / PW) + 1;
     for (let ci = -nc; ci <= nc; ci++) {
-      // 수막새는 수키와 줄(정수 칸) 위에, 암막새는 그 사이(반 칸)에 놓는다
-      for (const [kind, c] of [['su', ci * PW], ['am', (ci + 0.5) * PW]]) {
-        if (abs(c) > half - 0.32) continue;
-        const gx = front ? c : s * S.ex, gz = front ? s * S.ez : c;
-        const fr = surfaceFrame(S, gx, gz, front ? 'f' : 'h', front ? 0 : s, front ? s : 0);
-        const hh = hash2(ci, front ? s : s + 5, seed);
-        emit(kind === 'su' ? su : am, fr, hh, kind);
-      }
+      const c = ci * PW;       // 수막새는 수키와 줄 위에 놓고 암막새는 그 옆 반 칸에 놓는다
+      if (abs(c) > half - 0.32) continue;
+      const gx = front ? c : s * S.ex, gz = front ? s * S.ez : c;
+      emit(surfaceFrame(S, gx, gz, front ? 'f' : 'h', front ? 0 : s, front ? s : 0), hash2(ci, front ? s : s + 5, seed));
     }
   };
   for (const s of [1, -1]) { lay(true, s); lay(false, s); }
-  const g = new THREE.Group();
+  const g = chunkedLod(list, [{ geo: maksePairGeo(false), dist: 0 }, { geo: maksePairGeo(true), dist: 40 }], M.vcolDouble ?? M.vcol, { chunk, cast: false });
   g.name = 'makse';
-  const lv = (near, far) => [{ geo: near, dist: 0 }, { geo: far, dist: 38 }];
-  g.add(chunkedLod(su, lv(sumaksaeGeo(), sumaksaeGeo(true)), M.vcol, { chunk, cast: false }));
-  g.add(chunkedLod(am, lv(amaksaeGeo(), amaksaeGeo(true)), M.vcol, { chunk, cast: false }));
-  g.userData.count = su.length + am.length;
+  g.userData.count = list.length * 2;
   return g;
 }

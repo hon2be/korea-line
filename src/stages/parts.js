@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { color, mix, step, fract, positionWorld } from 'three/tsl';
 import { dancheongMoro, changhoPanel, windowPaper } from './kit.js';
 import { buildHanokRoof } from './roof.js';
+import { bevelGeo, lodChunks, gongpoDetailGeo, windowDetailGeo, windowFarGeo, prep } from './parts-detail.js';
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -70,6 +71,11 @@ export class Batch {
     this.map.get(mat).push(g);
   }
 
+  /** 모서리를 깎은 판 (베벨). 바닥 기준 y, o.b 가 깎는 크기라는 뜻 */
+  slab(mat, w, h, d, x, y, z, o = {}) {
+    this.add(bevelGeo(w, h, d, o.b ?? 0.025), mat, xf(x, y + h / 2, z, o.rx, o.ry, o.rz), o.color);
+  }
+
   /** 바닥 기준 y 상자라는 뜻 (kit 의 box 와 같은 규칙) */
   box(mat, w, h, d, x, y, z, o = {}) {
     this.add(UNIT_BOX, mat, xf(x, y + h / 2, z, o.rx, o.ry, o.rz, w, h, d), o.color);
@@ -77,7 +83,7 @@ export class Batch {
 
   flush(parent, { cast = true, receive = true } = {}) {
     for (const [mat, list] of this.map) {
-      const merged = mergeGeometries(list, false);
+      const merged = mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)), false);
       if (!merged) throw new Error('지오메트리 합치기 실패: 속성이 서로 다릅니다');
       list.forEach((g) => g.dispose());
       const m = new THREE.Mesh(merged, mat);
@@ -109,7 +115,7 @@ export const tintPaint = (hex = 0xffffff, rough = 0.7, metal = 0) => new THREE.M
 
 /** 배흘림 기둥: 가운데가 살짝 불룩한 회전체라는 뜻 */
 export function columnGeo(h, r = 0.37, seg = 14) {
-  const pts = [[0, 0], [r * 1.0, 0], [r * 1.08, h * 0.28], [r * 1.02, h * 0.7], [r * 0.9, h], [0, h]].map(([x, y]) => new THREE.Vector2(x, y));
+  const pts = [[0, 0], [r * 1.12, 0], [r * 1.12, 0.08], [r * 1.0, 0.16], [r * 1.08, h * 0.28], [r * 1.02, h * 0.7], [r * 0.92, h - 0.2], [r * 1.12, h - 0.06], [r * 1.12, h], [0, h]].map(([x, y]) => new THREE.Vector2(x, y));
   const g = new THREE.LatheGeometry(pts, seg);
   g.deleteAttribute('uv');
   return g;
@@ -394,7 +400,7 @@ export function buildHall(o) {
   const { M, seed = 1 } = o;
   const group = new THREE.Group();
   const B = new Batch();
-  const L = { extras: [], g: {}, shaft: [], shaftTip: [], shaftTipC: [], buyeon: [], buyeonTip: [], buyeonTipC: [], makse: [], jab: [], chidu: [], yongdu: [] };
+  const L = { extras: [], lods: [], g: {}, shaft: [], shaftTip: [], shaftTipC: [], buyeon: [], buyeonTip: [], buyeonTipC: [], makse: [], jab: [], chidu: [], yongdu: [] };
   const geo = { chidu: chiduGeo(), yongdu: yongduGeo(), jab: japsangGeo() };
   let rnd = seed * 9301 + 49297;
   const rand = () => { rnd = (rnd * 9301 + 49297) % 233280; return rnd / 233280; };
@@ -411,9 +417,14 @@ export function buildHall(o) {
 
   B.flush(group);
   L.extras.forEach((e) => group.add(e));
+  L.lods.forEach((e) => group.add(e));
   const tint = M.tint;
   const add = (g, mat, list, opt) => { if (list.length) group.add(instanced(g, mat, list, opt)); };
-  for (const [t, list] of Object.entries(L.g)) add(gongpoGeo(Number(t)), M.vcol, list);
+  // 공포는 가까우면 윤곽 압출 상세형, 멀면 상자 단순형으로 바꾼다는 뜻 (칸 단위 LOD)
+  for (const [t, list] of Object.entries(L.g)) {
+    const gm = M.gongpoMat ? M.gongpoMat(Number(t)) : M.vcol;
+    lodChunks(group, [{ geo: gongpoDetailGeo(Number(t)), dist: 0 }, { geo: prep(gongpoGeo(Number(t))), dist: 22 }], gm, list, { chunk: 7 });
+  }
   add(shaftGeo(0.2, 0.22, 0x23403a), M.vcol, L.shaft);
   add(discGeo(0.105, 0.06), tint, L.shaftTip, { colors: L.shaftTipC });
   add(shaftGeo(0.17, 0.15, 0x1d3733), M.vcol, L.buyeon);
@@ -457,7 +468,15 @@ function buildLevel(o) {
 
   // ----- 건물 안쪽 어두운 덩어리: 열린 칸으로 보이는 속이 비지 않게 한다는 뜻
   B.frame = null;
-  B.box(M.dark, hw * 2 - 0.9, colH + 0.4, hd * 2 - 0.9, 0, y - 0.2, 0);
+  // 행각·문루는 열린 칸 속이 새까맣지 않게 어두운 나무색으로 칠한다는 뜻
+  if (doors === 'void' && o.leaves) {
+    // 문루: 가운데 칸은 앞뒤로 뚫린 통로, 양옆은 막힌 방. 통로 천장은 나무판으로 덮는다는 뜻
+    const x0 = colX[open[0]] + 0.1, x1 = colX[open[0] + 1] - 0.1, L0 = -hw + 0.45, R0 = hw - 0.45, wd = hd * 2 - 0.9;
+    B.box(M.vcol, x0 - L0, colH + 0.4, wd, (x0 + L0) / 2, y - 0.2, 0, { color: 0x3b2f27 });
+    B.box(M.vcol, R0 - x1, colH + 0.4, wd, (x1 + R0) / 2, y - 0.2, 0, { color: 0x3b2f27 });
+    B.box(M.vcol, x1 - x0 + 0.3, 1.0, wd + 0.6, (x0 + x1) / 2, y + colH - 0.8, 0, { color: 0x4a3a2e });
+  } else if (doors === 'void') B.box(M.vcol, hw * 2 - 0.9, colH + 0.4, hd * 2 - 0.9, 0, y - 0.2, 0, { color: 0x3b2f27 });
+  else B.box(M.dark, hw * 2 - 0.9, colH + 0.4, hd * 2 - 0.9, 0, y - 0.2, 0);
 
   // ----- 기둥과 초석
   const cGeo = columnGeo(colH - 0.05, 0.37 * Math.sqrt(scale));
@@ -481,7 +500,9 @@ function buildLevel(o) {
     { yaw: -Math.PI / 2, Lw: hw, W: hd * 2, ws: bzs, main: false },
   ];
   const gY = colTop + 0.5;              // 공포 바닥
-  for (const f of faces) {
+  const winBays = faces.map(() => []);
+  const nearWin = !!o.nearWindows;
+  for (const [fi, f] of faces.entries()) {
     B.frame = xf(0, 0, 0, 0, f.yaw, 0);
     const { Lw, W, ws } = f;
     const nb = ws.length;
@@ -495,7 +516,7 @@ function buildLevel(o) {
     B.box(lv.changbang, 0.55, 0.62, 0.55, W / 2 + 0.5, beamY + 0.02, Lw);
     // 공포 뒤를 채우는 장혀(긴 가로 판). 층마다 한 줄씩 깔아 빈틈 없이 빽빽하게 보인다는 뜻
     for (let t = 0; t < tiers; t++) {
-      B.box(M.vcol, W + 1.0, 0.2, 0.34, 0, gY + 0.3 * scale + t * 0.42 * scale, Lw + 0.1 + t * 0.62 * scale, { color: t % 2 ? 0x1f4a42 : 0x1b3a35 });
+      B.box(M.board ?? M.vcol, W + 1.0, 0.2, 0.34, 0, gY + 0.3 * scale + t * 0.42 * scale, Lw + 0.1 + t * 0.62 * scale, { color: t % 2 ? 0x1f4a42 : 0x1b3a35 });
     }
     B.box(M.vcol, W + 1.0, gh - 0.1, 0.6, 0, gY, Lw - 0.1, { color: 0x15302c });
     // 처마도리(둥근 가로 보): 바깥 첨차 위에 올라앉는다는 뜻
@@ -513,10 +534,21 @@ function buildLevel(o) {
       if (f.back && plasterBack) {
         B.box(M.plaster, bw, H + 0.5, 0.3, u, yb - 0.5, wallZ + 0.1);
       } else if (!isOpen) {
-        B.box(lv.changho, bw - 0.1, H - 0.05, 0.16, u, yb, wallZ);
+        if (nearWin) winBays[fi].push({ u, bw });
+        else B.box(lv.changho, bw - 0.1, H - 0.05, 0.16, u, yb, wallZ);
       } else {
         // 열린 칸: 문짝은 양쪽 끝으로 몰려 접히고 가운데는 어두운 속이 보인다는 뜻
         const lw = doors === 'void' ? 0 : pw * 0.2;
+        if (doors === 'void' && o.leaves) {
+          // 문루 대문: 두 짝을 안쪽으로 열어 젖히고 문지방과 문설주를 세운다는 뜻
+          const phi = 1.25, wl = pw * 0.48;
+          for (const s of [-1, 1]) {
+            const vu = -s * Math.cos(phi) * wl, vz = -Math.sin(phi) * wl;
+            B.box(wood, 0.14, H - 0.3, wl, u + s * pw / 2 + vu / 2, yb + 0.1, wallZ + vz / 2, { ry: Math.atan2(vu, vz) });
+            B.box(wood, 0.24, H, 0.34, u + s * (pw / 2 + 0.05), yb, wallZ + 0.04);
+          }
+          B.slab(M.stoneDark, pw + 0.5, 0.2, 0.7, u, yb - 0.1, wallZ + 0.1, { b: 0.03 });
+        }
         for (const s of [-1, 1]) {
           if (!lw) break;
           const cx = u + s * (pw / 2 - lw / 2);
@@ -550,6 +582,23 @@ function buildLevel(o) {
   }
   B.frame = null;
 
+  // ----- 창호: 가까우면 문살·문틀·청판을 실제 지오메트리로, 멀면 평면 패널로 바꾼다는 뜻 (면 단위 LOD)
+  faces.forEach((f, fi) => {
+    const bays = winBays[fi];
+    if (!bays.length) return;
+    const F = xf(0, 0, 0, 0, f.yaw, 0), yb = y + 0.55, H = beamY - yb, wz = f.Lw - 0.5;
+    const near = windowDetailGeo(bays, yb, H - 0.05, wz + 0.13).applyMatrix4(F);
+    const far = windowFarGeo(bays, yb, H, wz).applyMatrix4(F);
+    const c = new THREE.Vector3(0, yb + H / 2, f.Lw).applyMatrix4(F);
+    const lod = new THREE.LOD();
+    lod.position.copy(c);
+    const mNear = new THREE.Mesh(near, M.vcol), mFar = new THREE.Mesh(far, lv.changho);
+    mNear.position.copy(c).negate(); mFar.position.copy(c).negate();
+    mNear.receiveShadow = mFar.receiveShadow = true; mFar.castShadow = true;
+    lod.addLevel(mNear, 0); lod.addLevel(mFar, 26);
+    L.lods.push(lod);
+  });
+
   // ----- 모서리 귀포: 대각선으로 길게 나와 추녀를 받친다는 뜻
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
@@ -562,7 +611,7 @@ function buildLevel(o) {
   const roof = buildHanokRoof({
     M, hw, hd, ovh, reach, rise, run, lift, swell, top: !!o.top, seed: o.seed ?? Math.floor(ex * 7 + ez * 13),
     seatY: gY + gh + 0.15, gableX: o.top ? hw - 0.5 : null, ridgeLift: o.top ? 0.28 : 0,
-    jab: o.jab, chunk: o.chunk ?? 12,
+    jab: o.jab, chunk: o.chunk ?? 16,
   });
   L.extras.push(roof.group);
   const y0 = roof.y0;

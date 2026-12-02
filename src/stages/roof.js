@@ -14,7 +14,7 @@ import { buildEave, DEPTH } from './roof-eave.js';
  * 반환: { group, y0, nextBase(위층이 앉는 평탄 높이), topY, S }
  */
 export function buildHanokRoof({
-  M, hw, hd, ovh, reach, rise, run, lift = 0.8, swell = 0.7, seatY, gableX = null, ridgeLift = 0, top = false, jab = null, seed = 1, chunk = 12,
+  M, hw, hd, ovh, reach, rise, run, lift = 0.8, swell = 0.7, seatY, gableX = null, ridgeLift = 0, top = false, jab = null, seed = 1, chunk = 16,
 }) {
   const ex = hw + ovh, ez = hd + ovh;
   // 잡상 개수는 지붕 크기로 정한다는 뜻 (큰 전각 7, 문 5, 행각은 없음. 모두 근거가 약한 추정)
@@ -31,7 +31,7 @@ export function buildHanokRoof({
   const shell = buildShell(S);
   const mk = (geo, mat, cast = true) => { if (!geo) return; const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; group.add(m); return m; };
   mk(shell.top, M.roofTile);
-  mk(shell.under, M.vcolDouble);
+  mk(shell.under, M.vcolDouble, false);
   mk(shell.wall, M.plaster);
 
   // 평탄한 안쪽(위층 몸체가 앉는 곳)은 건물에 가려서 기와를 깔지 않는다는 뜻

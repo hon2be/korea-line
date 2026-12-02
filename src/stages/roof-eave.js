@@ -14,8 +14,8 @@ const TIP_IN = 0.62;   // 서까래 끝이 처마선에서 안쪽으로 물러�
 /** 서까래 한 줄: 길이 1(z -0.5~0.5), 뿌리 쪽이 어둡고 끝이 밝다는 뜻. simple 이면 멀리서 보는 네모 막대 */
 function rafterGeo(simple = false) {
   const m = new Mesh3();
-  const n = simple ? 4 : 8;
-  const white = [1, 1, 1];
+  const n = simple ? 4 : 12;
+  const white = [0.03, 0.115, 0.085];   // 뇌록 녹색. 서까래마다 밝기만 인스턴스 색으로 바꾼다는 뜻
   const rings = [];
   for (const [z, k] of [[-0.5, 0.35], [0.5, 1]]) {
     const ring = [];
@@ -27,8 +27,8 @@ function rafterGeo(simple = false) {
   }
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    m.tri(rings[0][i], rings[1][i], rings[0][j]);
-    m.tri(rings[0][j], rings[1][i], rings[1][j]);
+    m.tri(rings[0][i], rings[0][j], rings[1][i]);
+    m.tri(rings[0][j], rings[1][j], rings[1][i]);
   }
   return m.toGeometry();
 }
@@ -55,6 +55,13 @@ function maguriGeo(simple = false) {
     for (let j = 0; j < 4; j++) m.tri(c, ids[j], ids[(j + 1) % 4]);
   }
   disc(0.018, 0.026, dk, 6);
+  return m.toGeometry();
+}
+
+/** 두 지오메트리를 행렬로 옮겨 하나로 합친다는 뜻 (그리기 호출을 줄이려고 서까래+마구리, 부연+끝판을 묶는다) */
+function merged(list) {
+  const m = new Mesh3();
+  for (const [geo, z] of list) m.addGeo(geo, new THREE.Matrix4().makeTranslation(0, 0, z));
   return m.toGeometry();
 }
 
@@ -111,39 +118,28 @@ function beamMat(arr, i, a, b, ext = 0, sx = 1, sy = 1, up = UPW) {
 export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
   const group = new THREE.Group();
   group.name = 'eave';
-  const raf = [], mag = [], buy = [], buyTip = [];
+  const raf = [], buy = [];
   const addRafter = (a, b, hRaf, key) => {
     const arr = new Float32Array(16);
-    const { dir, x, y } = beamMat(arr, 0, a, b, 0.0, 1, 1);
+    const { dir } = beamMat(arr, 0, a, b, 0.0, 1, 1);
     const h = hash2(key, 3, seed);
-    // 서까래 색: 녹색 두 톤이 번갈고 가끔 붉은 것 (단청 뇌록)
-    const pick = h > 0.86 ? [0.16, 0.035, 0.025] : h > 0.43 ? [0.03, 0.12, 0.09] : [0.022, 0.085, 0.065];
+    // 서까래 색: 녹색 바탕에 밝기만 조금씩 달라지고 가끔 붉게 칠한 것이 섞인다는 뜻 (인스턴스 색 곱)
     const f = 0.85 + 0.3 * hRaf;
-    raf.push({ mat: arr, col: [pick[0] * f, pick[1] * f, pick[2] * f], x: _m.x, y: _m.y, z: _m.z });
-    // 끝 마구리
-    const ar = new Float32Array(16);
-    setBasis(ar, 0, x, y, dir, _m.copy(b));
-    const kk = 0.85 + 0.3 * hash2(key, 9, seed);
-    mag.push({ mat: ar, col: [kk, kk * 0.97, kk * 0.95], x: b.x, y: b.y, z: b.z });
+    const red = h > 0.86;
+    raf.push({ mat: arr, col: red ? [f * 4.2, f * 0.42, f * 0.4] : [f, f * (h > 0.43 ? 1.12 : 0.95), f], x: _m.x, y: _m.y, z: _m.z });
     return { dir };
   };
   const addBuyeon = (a, b, key) => {
     // a→b 는 서까래 중심선. 그 위로 한 단 올려 서까래 끝에서 더 나오게 한다는 뜻
     const dir = b.clone().sub(a).normalize();
-    const up = V(0, 1, 0);
     const lift = DEPTH.rafter - DEPTH.buyeon;
-    const p0 = a.clone().addScaledVector(dir, -0.0).add(V(0, lift, 0));
     const p1 = b.clone().addScaledVector(dir, TIP_IN - 0.02).add(V(0, lift, 0));
-    // 부연은 서까래의 바깥 1.1m 만큼에서 시작한다는 뜻
+    // 부연은 서까래의 바깥 1.2m 만큼에서 시작한다는 뜻
     const start = p1.clone().addScaledVector(dir, -(1.2 + TIP_IN));
     const arr = new Float32Array(16);
-    const { dir: d, x, y } = beamMat(arr, 0, start, p1, 0, 1, 1);
+    beamMat(arr, 0, start, p1, 0, 1, 1);
     const k = 0.85 + 0.3 * hash2(key, 5, seed);
     buy.push({ mat: arr, col: [k, k, k], x: p1.x, y: p1.y, z: p1.z });
-    const at = new Float32Array(16);
-    setBasis(at, 0, x, y, d, _m.copy(p1));
-    const kc = 0.85 + 0.3 * hash2(key, 6, seed);
-    buyTip.push({ mat: at, col: [kc, kc, kc], x: p1.x, y: p1.y, z: p1.z });
   };
 
   // 평행 서까래: 앞뒤 면(x 방향 줄)과 옆 면(z 방향 줄)
@@ -185,12 +181,12 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
     }
   }
 
-  // 서까래 줄은 가까이서만 둥근 단면, 멀면 네모 막대로 줄인다는 뜻 (끝 원판도 같이)
-  const lv = (near, far) => [{ geo: near, dist: 0 }, { geo: far, dist: 34 }];
-  group.add(chunkedLod(raf, lv(rafterGeo(), rafterGeo(true)), M.vcol, { cast: true }));
-  group.add(chunkedLod(mag, lv(maguriGeo(), maguriGeo(true)), M.vcol));
-  group.add(chunkedLod(buy, lv(buyeonGeo(), buyeonGeo(true)), M.vcol, { cast: true }));
-  group.add(chunkedLod(buyTip, lv(buyeonTipGeo(), buyeonTipGeo()), M.vcol));
+  // 서까래 줄은 가까이서만 둥근 단면, 멀면 네모 막대로 줄인다는 뜻 (끝 원판·끝판은 같은 지오메트리에 붙여 그리기 호출을 줄인다)
+  const lv = (near, far) => [{ geo: near, dist: 0 }, { geo: far, dist: 40 }];
+  const rafFull = (simple) => merged([[rafterGeo(simple), 0], [maguriGeo(simple), 0.5]]);
+  const buyFull = (simple) => merged([[buyeonGeo(simple), 0], [buyeonTipGeo(), 0.5]]);
+  group.add(chunkedLod(raf, lv(rafFull(false), rafFull(true)), M.vcol, { chunk: 40 }));
+  group.add(chunkedLod(buy, lv(buyFull(false), buyFull(true)), M.vcol, { chunk: 40 }));
 
   // 추녀(모서리 대각 큰 보)와 그 위 사래, 처마선을 따라 도는 평고대
   const wood = new Mesh3(), dark = new Mesh3();
@@ -212,7 +208,25 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
       sweep(wood, pts, rrect(0, -0.17, 0.34, 0.34, 0.04, 2), [1, 1, 1], { caps: true });
       const t1 = 2.0;
       for (let i = 0; i <= 10; i++) pts2.push(crease(t1 + (-0.7 - t1) * (i / 10), -DEPTH.sarae)(sx, sz));
-      sweep(wood, pts2, rrect(0, -0.09, 0.22, 0.18, 0.03, 2), [1, 1, 1], { caps: true });
+      sweep(wood, pts2, rrect(0, -0.09, 0.22, 0.18, 0.03, 2), [1, 1, 1], { caps: false });
+      // 사래 머리: 끝을 막는 붉은 마구리 판에 청록 띠가 겹겹이 두른다는 뜻
+      const tip = pts2[pts2.length - 1], pre = pts2[pts2.length - 2];
+      const dir = tip.clone().sub(pre).normalize();
+      const up = V(0, 1, 0);
+      const X = V().crossVectors(up, dir).normalize(), Y = V().crossVectors(dir, X).normalize();
+      const plate = (w, h, z, c) => {
+        const a = [[-w, -h], [w, -h], [-w, h], [w, h]].map(([px, py]) => dark.v(tip.x + X.x * px + Y.x * py + dir.x * z, tip.y + X.y * px + Y.y * py + dir.y * z, tip.z + X.z * px + Y.z * py + dir.z * z, c));
+        dark.tri(a[0], a[1], a[2]); dark.tri(a[1], a[3], a[2]);
+      };
+      const cube = (w, h, z0, z1, c) => {   // 막대 몸통 한 칸 (네 옆면)
+        const ring = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([px, py]) => [0, 1].map((k) => { const z = k ? z1 : z0; return dark.v(tip.x + X.x * px + Y.x * py + dir.x * z, tip.y + X.y * px + Y.y * py + dir.y * z, tip.z + X.z * px + Y.z * py + dir.z * z, c); }));
+        for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; dark.tri(ring[i][0], ring[j][0], ring[i][1]); dark.tri(ring[j][0], ring[j][1], ring[i][1]); }
+      };
+      cube(0.115, 0.095, -0.2, 0.0, rgb(0x7a2a1e));
+      plate(0.115, 0.095, 0.0, rgb(0x4d1a12));
+      plate(0.1, 0.08, 0.006, rgb(0x2f7d68));
+      plate(0.07, 0.055, 0.012, rgb(0xb9d8c6));
+      plate(0.038, 0.03, 0.018, rgb(0xa8402a));
     }
   }
   // 평고대: 처마 끝 기와 밑을 받치는 긴 널
@@ -233,7 +247,7 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
     const g = mesh.toGeometry();
     if (!g) return;
     const me = new THREE.Mesh(g, mat);
-    me.castShadow = true; me.receiveShadow = true;
+    me.castShadow = false; me.receiveShadow = true;
     group.add(me);
   };
   add(wood, M.woodBeam);

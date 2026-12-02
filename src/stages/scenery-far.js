@@ -10,16 +10,16 @@ import { mulberry32 } from '../core/rng.js';
 import { hazeLink } from '../render/haze-link.js';
 
 const SMOOTH = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const PINE = new THREE.Color(0x33503b);     // 소나무 숲은 어두운 청록이라는 뜻
-const OAK = new THREE.Color(0x646a3d);      // 참나무·활엽수는 누런 올리브라는 뜻
-const AUTUMN = new THREE.Color(0x7d6038);   // 단풍 든 자리는 갈색이라는 뜻
+const PINE = new THREE.Color(0x2c4a37);     // 소나무 숲은 어두운 청록이라는 뜻
+const OAK = new THREE.Color(0x586a3b);      // 참나무·활엽수는 누런 올리브라는 뜻
+const AUTUMN = new THREE.Color(0x77603a);   // 단풍 든 자리는 갈색이라는 뜻
 const GRANITE = new THREE.Color(0x948f85);  // 화강암은 밝은 회색이라는 뜻
 
 /**
  * 격자 지형 하나를 만든다. sample(i,j) 는 [x,z,높이] 를 돌려준다는 뜻.
  * 높이와 경사로 바위를 정하고, 숲 자리만 꼭대기를 들쭉날쭉하게 깎아 소나무 톱니 실루엣을 낸다
  */
-function terrain({ nx, nz, wrap = false, sample, relief, rock, seed, tooth, material }) {
+function terrain({ nx, nz, wrap = false, sample, relief, rock, seed, tooth, material, maxSlope = 1.0 }) {
   const cols = wrap ? nx : nx + 1;
   const count = cols * (nz + 1);
   const pos = new Float32Array(count * 3);
@@ -44,6 +44,24 @@ function terrain({ nx, nz, wrap = false, sample, relief, rock, seed, tooth, mate
       idx.push(a, c, b, b, c, d);
     }
   }
+  // 이웃 칸과의 높이 차가 경사 상한을 넘으면 서로 끌어당겨 접힌 면·리본 조각을 없앤다는 뜻
+  const relax = (a, b) => {
+    const dx = pos[a * 3] - pos[b * 3], dz = pos[a * 3 + 2] - pos[b * 3 + 2];
+    const lim = maxSlope * Math.hypot(dx, dz);
+    const dh = pos[b * 3 + 1] - pos[a * 3 + 1];
+    if (Math.abs(dh) > lim) {
+      const fix = (Math.abs(dh) - lim) * 0.5 * Math.sign(dh);
+      pos[a * 3 + 1] += fix; pos[b * 3 + 1] -= fix;
+    }
+  };
+  for (let pass = 0; pass < 6; pass++) {
+    for (let j = 0; j <= nz; j++) {
+      for (let i = 0; i < (wrap ? cols : cols - 1); i++) relax(at(i, j), at(i + 1, j));
+    }
+    for (let j = 0; j < nz; j++) for (let i = 0; i < cols; i++) relax(at(i, j), at(i, j + 1));
+  }
+  for (let v = 0; v < count; v++) { pos[v * 3 + 1] = Math.max(-2, pos[v * 3 + 1]); rel[v] = relief > 0 ? Math.max(0, pos[v * 3 + 1]) / relief : 0; }
+
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(idx);
@@ -57,10 +75,10 @@ function terrain({ nx, nz, wrap = false, sample, relief, rock, seed, tooth, mate
     const patch = fbm(x * 0.0045 + 3, z * 0.0045 - 7, 3);
     const grain = fbm(x * 0.05, z * 0.05, 2);
     // 높은 곳과 가파른 곳일수록 바위가 드러난다는 뜻
-    const rockAmt = rock * Math.min(1, SMOOTH(0.8, 1.05, rel[v] + patch * 0.28 + grain * 0.08) * 0.85 + SMOOTH(0.26, 0.55, slope + grain * 0.05) * 0.7);
+    const rockAmt = rock * Math.min(1, SMOOTH(0.86, 1.12, rel[v] + patch * 0.28 + grain * 0.08) * 0.8 + SMOOTH(0.3, 0.6, slope + grain * 0.05) * 0.6);
     tmp.copy(PINE).lerp(OAK, SMOOTH(-0.15, 0.3, patch));
-    tmp.lerp(AUTUMN, SMOOTH(0.1, 0.5, fbm(x * 0.012 - 9, z * 0.012 + 4, 2)) * 0.45);
-    const speck = 0.88 + rand() * 0.24;
+    tmp.lerp(AUTUMN, SMOOTH(0.1, 0.5, fbm(x * 0.012 - 9, z * 0.012 + 4, 2)) * 0.3);
+    const speck = 0.8 + rand() * 0.4;
     tmp.multiplyScalar(speck);
     tmp.lerp(GRANITE, rockAmt);
     col[v * 3] = tmp.r; col[v * 3 + 1] = tmp.g; col[v * 3 + 2] = tmp.b;
@@ -72,6 +90,7 @@ function terrain({ nx, nz, wrap = false, sample, relief, rock, seed, tooth, mate
       const x = pos[v * 3], z = pos[v * 3 + 2];
       const h = (fbm(x * 0.11, z * 0.11, 2) * 0.6 + (rand() - 0.5) * 0.9) * tooth * forestAt[v];
       pos[v * 3 + 1] += h * Math.min(1, pos[v * 3 + 1] / 6);
+      if (wrap) pos[v * 3 + 1] = Math.max(pos[v * 3 + 1], 0.4);
     }
     geo.getAttribute('position').needsUpdate = true;
     geo.computeVertexNormals();
@@ -100,9 +119,9 @@ function farMaterial(textures, { haze }) {
   const crown = tex.sample(uv.div(128)).a;
   const stand = tex.sample(uv.div(512)).g;
   const big = tex.sample(uv.div(1024)).r;
-  const nearAmt = float(1).sub(smoothstep(300, 1100, dist));
-  const midAmt = float(1).sub(smoothstep(1800, 5500, dist));
-  let shade = mix(float(1), mix(float(0.7), float(1.16), float(1).sub(smoothstep(0.05, 0.62, crown))), nearAmt);
+  const nearAmt = float(1).sub(smoothstep(500, 2400, dist));
+  const midAmt = float(1).sub(smoothstep(2500, 7500, dist));
+  let shade = mix(float(1), mix(float(0.62), float(1.22), float(1).sub(smoothstep(0.05, 0.62, crown))), nearAmt);
   shade = shade.mul(mix(float(1), mix(float(0.82), float(1.18), stand), midAmt));
   shade = shade.mul(mix(float(0.94), float(1.08), big));
   m.colorNode = vertexColor().mul(shade);
@@ -118,12 +137,12 @@ function farMaterial(textures, { haze }) {
 const MASSIFS = [
   // 북악산 342m. 근정전 바로 뒤 북쪽. 정상부 화강암 바위가 드러난다
   {
-    az: 2, dist: 1500, width: 2300, depth: 1100, relief: 285, seed: 31, rock: 0.85, haze: 0.16, tooth: 5,
+    az: 2, dist: 1500, width: 2300, depth: 1100, relief: 285, seed: 31, rock: 0.65, haze: 0.1, tooth: 5,
     peaks: [[0.02, 0.1, 1.0], [-0.26, 0.14, 0.7], [0.3, 0.17, 0.74], [-0.1, 0.09, 0.86], [0.12, 0.09, 0.9]],
   },
   // 인왕산 338m. 서쪽. 화강암 암릉이 길게 드러난다
   {
-    az: 286, dist: 2250, width: 2000, depth: 1000, relief: 280, seed: 47, rock: 1.0, haze: 0.26, tooth: 5,
+    az: 286, dist: 2250, width: 2000, depth: 1000, relief: 280, seed: 47, rock: 0.85, haze: 0.26, tooth: 5,
     peaks: [[-0.06, 0.1, 1.0], [0.24, 0.12, 0.72], [-0.3, 0.1, 0.62], [0.04, 0.08, 0.9]],
   },
   // 북한산 837m. 북악산 뒤로 솟는 화강암 봉우리들 (백운대·인수봉·만경대·보현봉)
@@ -162,7 +181,7 @@ function massif(textures, c) {
     const along = u * c.width;
     return [dir.x * d + side.x * along, dir.y * d + side.y * along, Math.max(0, h) - 2];
   };
-  return terrain({ nx, nz, sample, relief: c.relief, rock: c.rock, seed: c.seed, tooth: c.tooth, material: farMaterial(textures, { haze: c.haze }) });
+  return terrain({ nx, nz, sample, relief: c.relief, rock: c.rock, seed: c.seed, tooth: c.tooth, material: farMaterial(textures, { haze: c.haze }), maxSlope: 0.95 });
 }
 
 /** 지평선을 가리는 숲 구릉 띠. 원을 그리며 둘러 가장 가까운 띠는 낮고 바깥 띠는 높다는 뜻 */
@@ -180,7 +199,7 @@ function hillBelt(textures, { r0, r1, relief, seed, haze, tooth, steps, rings })
     const h = relief * rise * (0.25 + 0.75 * n) * (0.65 + 0.5 * m);
     return [sa * r, -ca * r, h + 0.1];
   };
-  return terrain({ nx: steps, nz: rings, wrap: true, sample, relief, rock: 0.05, seed, tooth, material: farMaterial(textures, { haze }) });
+  return terrain({ nx: steps, nz: rings, wrap: true, sample, relief, rock: 0.05, seed, tooth, material: farMaterial(textures, { haze }), maxSlope: 0.5 });
 }
 
 export function farScenery({ textures }) {

@@ -1,5 +1,5 @@
 // 중경 나무: 소나무·느티나무·회화나무를 InstancedMesh 로 심는다는 뜻.
-// 가까운 나무는 몸통에 잎덩이를 층층이 쌓은 모델, 먼 나무는 덩어리 두세 개짜리 단순 모델로 바꾼다
+// 거리에 따라 모델을 세 단계로 갈아 끼운다: 가까움(몸통 홈·휜 가지·솔잎 돌기), 중간(몸통+잎덩이 몇 개), 먼 것(덩어리 두세 개)
 import * as THREE from 'three/webgpu';
 import { float, vec2, mix, smoothstep, texture, length, positionWorld, cameraPosition } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -7,9 +7,14 @@ import { Rng } from '../core/rng.js';
 import { createNoise } from '../core/noise.js';
 
 const color = (hex) => new THREE.Color(hex);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const hash = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
-/** 울퉁불퉁한 잎덩이 하나. 납작하게 눌러 소나무 층, 둥글게 두어 활엽수 가지 뭉치로 쓴다는 뜻 */
-function clump({ x, y, z, rx, ry, rz, tone, seed, detail = 2, bump = 0.22 }) {
+/**
+ * 울퉁불퉁한 잎덩이 하나. 납작하게 눌러 소나무 층, 둥글게 두어 활엽수 가지 뭉치로 쓴다는 뜻.
+ * spike 가 크면 꼭짓점을 들쭉날쭉 빼서 솔잎 뭉치 가장자리처럼 삐죽하게 만든다
+ */
+function clump({ x, y, z, rx, ry, rz, tone, seed, detail = 1, bump = 0.22, spike = 0 }) {
   const { fbm } = createNoise(seed);
   const geo = mergeVertices(new THREE.IcosahedronGeometry(1, detail).deleteAttribute('uv').deleteAttribute('normal'));
   const p = geo.getAttribute('position');
@@ -17,7 +22,8 @@ function clump({ x, y, z, rx, ry, rz, tone, seed, detail = 2, bump = 0.22 }) {
   const c = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
     const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
-    const n = 1 + bump * fbm(vx * 2.1 + seed, vy * 2.1 + vz * 2.1, 2);
+    let n = 1 + bump * fbm(vx * 2.1 + seed, vy * 2.1 + vz * 2.1, 2);
+    if (spike) n *= 1 + spike * (hash(i, seed) > 0.5 ? 1 : -0.4);
     p.setXYZ(i, vx * n * rx, vy * n * ry, vz * n * rz);
     // 아래쪽과 안쪽은 그늘이 져서 어둡고 윗면은 밝다는 뜻
     const lit = 0.62 + 0.5 * (vy * 0.5 + 0.5);
@@ -30,77 +36,118 @@ function clump({ x, y, z, rx, ry, rz, tone, seed, detail = 2, bump = 0.22 }) {
   return geo;
 }
 
-/** 위로 갈수록 가늘어지는 줄기. 살짝 휘고 색은 한 가지라는 뜻 */
-function limb({ from, to, r0, r1, tone, seg = 6 }) {
-  const dir = new THREE.Vector3().subVectors(to, from);
-  const len = dir.length();
-  const geo = new THREE.CylinderGeometry(r1, r0, len, seg, 3, true).deleteAttribute('uv');
-  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-  geo.applyQuaternion(q);
-  const mid = new THREE.Vector3().addVectors(from, to).multiplyScalar(0.5);
-  geo.translate(mid.x, mid.y, mid.z);
-  const p = geo.getAttribute('position');
-  const colors = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) { colors[i * 3] = tone.r; colors[i * 3 + 1] = tone.g; colors[i * 3 + 2] = tone.b; }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+/**
+ * 휘어 올라가는 줄기·가지. 점들을 부드러운 곡선으로 잇고 아래는 퍼지게(뿌리 굵기), 둘레는 홈이 파이게 만든다는 뜻.
+ * flare 는 뿌리 쪽 굵기 퍼짐 배율, groove 는 수피 세로 홈 깊이
+ */
+function tube({ pts, r0, r1, radial, rings, tone, tone2 = null, flare = 0, groove = 0, seed = 1 }) {
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const len = curve.getLength();
+  const frames = curve.computeFrenetFrames(rings, false);
+  const pos = [], col = [], idx = [];
+  const c = new THREE.Color();
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings;
+    const center = curve.getPointAt(t);
+    const N = frames.normals[i], B = frames.binormals[i];
+    const knot = 0.94 + 0.12 * hash(i, seed);
+    const base = (r0 + (r1 - r0) * t) * (1 + flare * Math.exp((-t * len) / 0.8)) * knot;
+    for (let j = 0; j < radial; j++) {
+      const a = (j / radial) * Math.PI * 2;
+      const inner = groove && j % 2 === 1 ? 1 - groove * (0.6 + 0.4 * hash(j, i + seed)) : 1;
+      const r = base * inner;
+      pos.push(center.x + (N.x * Math.cos(a) + B.x * Math.sin(a)) * r, center.y + (N.y * Math.cos(a) + B.y * Math.sin(a)) * r, center.z + (N.z * Math.cos(a) + B.z * Math.sin(a)) * r);
+      c.copy(tone);
+      if (tone2) c.lerp(tone2, t);
+      c.multiplyScalar((groove && j % 2 === 1 ? 0.45 : 1) * (0.9 + 0.2 * hash(i, j + seed)));
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  for (let i = 0; i < rings; i++) {
+    for (let j = 0; j < radial; j++) {
+      const a = i * radial + j, b = i * radial + ((j + 1) % radial), cc = a + radial, d = b + radial;
+      idx.push(a, cc, b, b, cc, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  if (groove) {
+    // 홈이 있는 줄기는 면마다 법선을 따로 줘서 홈의 골이 빛에 또렷이 갈리게 한다는 뜻
+    const flat = geo.toNonIndexed();
+    flat.computeVertexNormals();
+    return flat;
+  }
+  geo.computeVertexNormals();
   return geo;
 }
 
-const toNonIndexed = (g) => (g.index ? g.toNonIndexed() : g);
-const merge = (list) => mergeGeometries(list.map(toNonIndexed), false);
+const merge = (list) => mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)), false);
 
-/** 소나무: 붉은 갈색 줄기가 휘어 오르고, 가지 끝마다 납작한 잎 뭉치가 구름처럼 얹힌다는 뜻 */
-function pineModel(seed, near) {
+/** 소나무: 아래는 회갈색 갈라진 껍질, 위는 붉은 갈색. 가지 끝마다 납작한 잎 뭉치가 구름처럼 얹힌다는 뜻 */
+function pineModel(seed, lod) {
   const rng = new Rng(seed);
-  const bark = color(0x6a4733), needle = color(0x2f4b3a);
+  const barkLow = color(0x3a3029), barkHigh = color(0x61402f), needle = color(0x2f4b3a);
   const parts = [];
   const H = rng.range(10, 13);
   const bend = rng.range(-1.6, 1.6);
-  const pts = [0, 1, 2, 3, 4].map((k) => new THREE.Vector3(Math.sin(k * 0.9 + seed) * 0.35 + bend * (k / 4) ** 2, (k / 4) * H, Math.cos(k * 0.8) * 0.3));
-  for (let k = 0; k < 4; k++) parts.push(limb({ from: pts[k], to: pts[k + 1], r0: 0.4 * (1 - k * 0.2), r1: 0.4 * (1 - (k + 1) * 0.2) + 0.05, tone: bark, seg: near ? 7 : 5 }));
-  const tufts = near ? 9 : 4;
+  const pts = [0, 1, 2, 3, 4].map((k) => V(Math.sin(k * 0.9 + seed) * 0.35 + bend * (k / 4) ** 2, (k / 4) * H, Math.cos(k * 0.8) * 0.3));
+  const spec = [{ radial: 4, rings: 2 }, { radial: 6, rings: 5 }, { radial: 12, rings: 12 }][lod];
+  parts.push(tube({ pts, r0: 0.4, r1: 0.1, ...spec, tone: barkLow, tone2: barkHigh, flare: lod === 2 ? 0.9 : lod === 1 ? 0.4 : 0, groove: lod === 2 ? 0.28 : 0, seed }));
+  const tufts = [3, 5, 9][lod];
   for (let k = 0; k < tufts; k++) {
-    const t = near ? 0.5 + (k / (tufts - 1)) * 0.5 : 0.62 + k * 0.12;
+    const t = lod === 2 ? 0.5 + (k / (tufts - 1)) * 0.5 : 0.55 + (k / Math.max(1, tufts - 1)) * 0.45;
     const i = Math.min(3, Math.floor(t * 4));
     const base = pts[i].clone().lerp(pts[i + 1], (t * 4) % 1);
     const a = rng.range(0, Math.PI * 2);
     const off = (1.2 + (1 - t) * 6.5) * rng.range(0.5, 1.1);
     const w = rng.range(1.5, 2.5) * (1.1 - t * 0.35);
-    const tip = new THREE.Vector3(base.x + Math.cos(a) * off, base.y + rng.range(-0.2, 0.9), base.z + Math.sin(a) * off);
+    const tip = V(base.x + Math.cos(a) * off, base.y + rng.range(-0.2, 0.9), base.z + Math.sin(a) * off);
     parts.push(clump({
       x: tip.x, y: tip.y, z: tip.z, rx: w * 1.35, ry: w * 0.62, rz: w * 1.35,
-      tone: needle.clone().multiplyScalar(rng.range(0.82, 1.22)), seed: seed * 7 + k, detail: near ? 1 : 0, bump: near ? 0.38 : 0.3,
+      tone: needle.clone().multiplyScalar(rng.range(0.82, 1.22)), seed: seed * 7 + k,
+      detail: [0, 1, 2][lod], bump: [0.3, 0.38, 0.42][lod], spike: lod === 2 ? 0.45 : lod === 1 ? 0.15 : 0,
     }));
-    if (near) parts.push(limb({ from: base, to: new THREE.Vector3(tip.x * 0.98, tip.y - 0.3, tip.z * 0.98), r0: 0.13, r1: 0.05, tone: bark, seg: 4 }));
+    // 가까운 나무만 가지를 휜 곡선으로 뻗는다는 뜻
+    if (lod === 2 && k > 1) {
+      const mid = V(base.x + (tip.x - base.x) * 0.5, base.y + (tip.y - base.y) * 0.5 - 0.35, base.z + (tip.z - base.z) * 0.5);
+      parts.push(tube({ pts: [base, mid, V(tip.x * 0.97, tip.y - 0.4, tip.z * 0.97)], r0: 0.16, r1: 0.05, radial: 5, rings: 3, tone: barkHigh, groove: 0.2, seed: seed + k }));
+    }
   }
   return merge(parts);
 }
 
 /** 활엽수: 굵은 줄기가 갈라지고 작은 잎덩이 여럿이 둥글게 모여 꽃양배추 같은 수관을 이룬다는 뜻 */
-function broadleafModel(seed, near, { spread, trunkH, tone, blobs }) {
+function broadleafModel(seed, lod, { spread, trunkH, tone, blobs }) {
   const rng = new Rng(seed);
-  const bark = color(0x5a4a3c);
+  const bark = color(0x463b32);
   const parts = [];
-  const fork = new THREE.Vector3(0, trunkH, 0);
-  parts.push(limb({ from: new THREE.Vector3(0, 0, 0), to: fork, r0: 0.62, r1: 0.45, tone: bark, seg: near ? 8 : 5 }));
-  const arms = near ? 4 : 2;
-  for (let k = 0; k < arms; k++) {
-    const a = (k / arms) * Math.PI * 2 + rng.range(0, 1);
-    const tip = new THREE.Vector3(Math.cos(a) * spread * 0.4, trunkH + spread * rng.range(0.4, 0.62), Math.sin(a) * spread * 0.4);
-    if (near) parts.push(limb({ from: fork, to: tip, r0: 0.3, r1: 0.12, tone: bark, seg: 5 }));
+  const lean = rng.range(-0.5, 0.5);
+  const fork = V(lean, trunkH, 0);
+  const spec = [{ radial: 4, rings: 2 }, { radial: 6, rings: 3 }, { radial: 12, rings: 8 }][lod];
+  parts.push(tube({ pts: [V(0, 0, 0), V(lean * 0.3, trunkH * 0.5, 0.15), fork], r0: 0.62, r1: 0.45, ...spec, tone: bark, flare: lod === 2 ? 1.0 : lod === 1 ? 0.35 : 0, groove: lod === 2 ? 0.3 : 0, seed }));
+  if (lod === 2) {
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2 + rng.range(0, 1);
+      const tip = V(Math.cos(a) * spread * 0.42, trunkH + spread * rng.range(0.4, 0.6), Math.sin(a) * spread * 0.42);
+      const mid = V(fork.x + (tip.x - fork.x) * 0.45, fork.y + (tip.y - fork.y) * 0.25, fork.z + (tip.z - fork.z) * 0.45);
+      parts.push(tube({ pts: [fork, mid, tip], r0: 0.3, r1: 0.1, radial: 6, rings: 4, tone: bark, groove: 0.2, seed: seed + k }));
+    }
   }
-  const count = near ? blobs : Math.max(3, Math.round(blobs / 4));
+  const count = [Math.max(3, Math.round(blobs / 4)), Math.round(blobs * 0.55), Math.round(blobs * 1.7)][lod];
+  const radiusScale = [1.6, 1.15, 0.72][lod];
   for (let k = 0; k < count; k++) {
     const a = rng.range(0, Math.PI * 2);
     // 가장자리일수록 낮고 가운데일수록 높은 둥근 지붕 모양으로 자리를 잡는다는 뜻
     const ring = Math.sqrt(rng.next()) * spread * 0.55;
     const dome = Math.sqrt(Math.max(0, 1 - (ring / (spread * 0.62)) ** 2));
     const h = trunkH + spread * (0.32 + 0.62 * dome) + rng.range(-0.5, 0.5);
-    const r = spread * rng.range(0.19, 0.3) * (near ? 1 : 1.6);
+    const r = spread * rng.range(0.19, 0.3) * radiusScale;
     parts.push(clump({
-      x: Math.cos(a) * ring, y: h, z: Math.sin(a) * ring, rx: r, ry: r * 0.8, rz: r,
+      x: Math.cos(a) * ring + lean, y: h, z: Math.sin(a) * ring, rx: r, ry: r * 0.8, rz: r,
       tone: tone.clone().multiplyScalar(rng.range(0.8, 1.2)).offsetHSL(rng.range(-0.02, 0.02), 0, 0),
-      seed: seed * 11 + k, detail: near ? 1 : 0, bump: near ? 0.3 : 0.25,
+      seed: seed * 11 + k, detail: lod === 0 ? 0 : 1, bump: [0.25, 0.3, 0.38][lod],
     }));
   }
   return merge(parts);
@@ -120,25 +167,31 @@ function treeMaterial(textures) {
   return m;
 }
 
-/** 후보 자리를 뿌린다. 가까이 떨어진 나무는 솎아 낸다는 뜻 */
+/**
+ * 후보 자리를 뿌린다. 나무마다 필요한 간격을 제각각으로 줘서 줄 선 듯한 규칙성을 깬다는 뜻.
+ * 자리는 칸 안에서 한 번 더 흔든다
+ */
 function scatter({ seed, count, inner, outer, density, keepOut, spacing, centerBias = 0 }) {
   const rng = new Rng(seed);
-  const cell = spacing, grid = new Map();
+  const cell = spacing * 1.7, grid = new Map();
   const out = [];
   let guard = 0;
   while (out.length < count && guard++ < count * 60) {
     const a = rng.range(0, Math.PI * 2);
     const r = inner + (outer - inner) * Math.pow(rng.next(), 1 - centerBias);
-    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const x = Math.cos(a) * r + rng.range(-0.3, 0.3) * spacing, z = Math.sin(a) * r + rng.range(-0.3, 0.3) * spacing;
     if (keepOut(x, z) || rng.next() > density(x, z)) continue;
+    const need = spacing * rng.range(0.55, 1.6);
     const cx = Math.floor(x / cell), cz = Math.floor(z / cell);
     let clash = false;
     for (let i = -1; i <= 1 && !clash; i++) for (let j = -1; j <= 1; j++) {
       const q = grid.get(`${cx + i},${cz + j}`);
-      if (q && Math.hypot(q[0] - x, q[1] - z) < spacing) { clash = true; break; }
+      if (q && q.some((o) => Math.hypot(o[0] - x, o[1] - z) < (o[2] + need) * 0.5)) { clash = true; break; }
     }
     if (clash) continue;
-    grid.set(`${cx},${cz}`, [x, z]);
+    const key = `${cx},${cz}`;
+    if (!grid.has(key)) grid.set(key, []);
+    grid.get(key).push([x, z, need]);
     out.push([x, z, rng.next()]);
   }
   return out;
@@ -146,81 +199,84 @@ function scatter({ seed, count, inner, outer, density, keepOut, spacing, centerB
 
 /**
  * 조정 바깥 숲과 행각 뒤 나무. keepOut 은 건물·마당 자리라는 뜻.
- * 반환 group 안에 가까운 나무 3종(+그림자)과 먼 나무 3종이 들어 있다
+ * 원점에서 125m 안은 상세 모델(그림자 O), 320m 까지는 중간 모델(그림자 X), 그 밖은 단순 모델이다
  */
 export function buildTrees({ textures, keepOut }) {
   const group = new THREE.Group();
   group.name = 'trees';
   const material = treeMaterial(textures);
   const { fbm } = createNoise(404);
+  const kindNoise = createNoise(909).fbm;
 
   // 숲은 덩어리로 자란다는 뜻: 큰 노이즈로 빽빽한 곳과 빈 풀밭을 가른다
   const grove = (x, z) => 0.5 + 0.5 * fbm(x * 0.006 + 20, z * 0.006 - 5, 3);
   const soft = (lo, hi, x) => { const t = Math.min(1, Math.max(0, (x - lo) / (hi - lo))); return t * t * (3 - 2 * t); };
   const nearDensity = (x, z) => {
     const d = Math.hypot(x, z);
-    // 빽빽한 숲 덩어리와 풀밭 사이에 외톨이 나무만 드문드문 서게 한다는 뜻
     const stand = soft(0.5, 0.64, grove(x, z)) * 0.95 + 0.05;
     return stand * Math.min(1, 0.25 + d / 200) * (z < -20 ? 1.2 : 1);
   };
   const farDensity = (x, z) => soft(0.4, 0.58, grove(x, z)) * 0.95 + 0.05;
 
-  const nearPts = scatter({ seed: 11, count: 430, inner: 75, outer: 320, density: nearDensity, keepOut, spacing: 5.8, centerBias: 0.1 });
-  const farPts = scatter({ seed: 17, count: 2100, inner: 320, outer: 1100, density: farDensity, keepOut, spacing: 11 });
+  const nearPts = scatter({ seed: 11, count: 380, inner: 75, outer: 320, density: nearDensity, keepOut, spacing: 6.2, centerBias: 0.1 });
+  const farPts = scatter({ seed: 17, count: 1500, inner: 320, outer: 1100, density: farDensity, keepOut, spacing: 12 });
 
   // 화면 가장자리를 잡아 주는 큰 소나무: 행각 바깥에서 마당 쪽으로 가지를 뻗는 자리라는 뜻
   const anchors = [[-84, 58], [88, 44], [-96, -8], [96, 96]];
   for (const [ax, az] of anchors) {
     for (let i = nearPts.length - 1; i >= 0; i--) if (Math.hypot(nearPts[i][0] - ax, nearPts[i][1] - az) < 9) nearPts.splice(i, 1);
-    nearPts.push([ax, az, 0.05]);
+    nearPts.push([ax, az, -1]);
   }
 
-  // 종류마다 모양 변주를 두 벌씩 만든다는 뜻 (같은 나무만 반복돼 보이지 않게)
   const kinds = [
-    { name: 'pine', share: 0.58, make: (s, n) => pineModel(s, n), tint: [0x2d4a3a, 0x365540, 0x2a4437] },
-    { name: 'zelkova', share: 0.26, make: (s, n) => broadleafModel(s, n, { spread: 14, trunkH: 4.5, blobs: 18, tone: color(0x56653a) }), tint: [0x56653a, 0x676a38, 0x4a5e38, 0x6c6336, 0x56653a] },
-    { name: 'sophora', share: 0.16, make: (s, n) => broadleafModel(s, n, { spread: 10, trunkH: 3.8, blobs: 14, tone: color(0x3d5532) }), tint: [0x3d5532, 0x486036, 0x4f6538] },
+    { name: 'pine', make: (s, l) => pineModel(s, l), tint: [0x2d4a3a, 0x365540, 0x2a4437] },
+    { name: 'zelkova', make: (s, l) => broadleafModel(s, l, { spread: 14, trunkH: 4.5, blobs: 18, tone: color(0x56653a) }), tint: [0x56653a, 0x676a38, 0x4a5e38, 0x6c6336, 0x56653a] },
+    { name: 'sophora', make: (s, l) => broadleafModel(s, l, { spread: 10, trunkH: 3.8, blobs: 14, tone: color(0x3d5532) }), tint: [0x3d5532, 0x486036, 0x4f6538] },
   ];
+  // 종류는 난수와 숲 구역 노이즈를 섞어 정한다는 뜻. 소나무 숲·활엽수 숲이 덩어리로 갈린다
+  const kindOf = (p) => {
+    if (p[2] < 0) return 0;
+    const t = 0.55 * p[2] + 0.45 * (0.5 + kindNoise(p[0] * 0.012 + 3, p[1] * 0.012 - 8, 2));
+    return t < 0.46 ? 0 : t < 0.74 ? 1 : 2;
+  };
 
-  const build = (pts, near, castShadow) => {
-    // 종류는 난수 꼬리표(p[2])의 구간으로 나눈다는 뜻
-    let lo = 0;
-    for (const k of kinds) {
-      const hi = lo + k.share;
-      const mine = pts.filter((p) => p[2] >= lo && p[2] < (k === kinds[kinds.length - 1] ? 1.01 : hi));
-      lo = hi;
-      const variants = near ? 2 : 1;
+  const build = (pts, lod, shadow) => {
+    const variants = lod === 0 ? 1 : 2;
+    kinds.forEach((k, ki) => {
+      const mine = pts.filter((p) => kindOf(p) === ki);
       for (let v = 0; v < variants; v++) {
         const list = mine.filter((_, i) => i % variants === v);
         if (!list.length) continue;
-        const geo = k.make(31 + v * 17 + k.name.length, near);
-        const inst = new THREE.InstancedMesh(geo, material, list.length);
+        const inst = new THREE.InstancedMesh(k.make(31 + v * 17 + ki * 5, lod), material, list.length);
         const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pos = new THREE.Vector3();
-        const rng = new Rng(900 + v + (near ? 7 : 0) + k.name.length);
+        const rng = new Rng(900 + v + lod * 7 + ki);
         const c = new THREE.Color();
         list.forEach((p, i) => {
-          const sc = rng.range(0.6, 1.45) * (near ? 1 : rng.range(0.9, 1.5));
-          q.setFromEuler(new THREE.Euler(rng.range(-0.05, 0.05), rng.range(0, Math.PI * 2), rng.range(-0.05, 0.05), 'YXZ'));
+          const sc = rng.range(0.6, 1.5) * (lod ? 1 : rng.range(0.9, 1.5));
+          q.setFromEuler(new THREE.Euler(rng.range(-0.07, 0.07), rng.range(0, Math.PI * 2), rng.range(-0.07, 0.07), 'YXZ'));
           pos.set(p[0], 0, p[1]);
-          s.set(sc * rng.range(0.9, 1.15), sc, sc * rng.range(0.9, 1.15));
+          s.set(sc * rng.range(0.85, 1.2), sc * rng.range(0.85, 1.25), sc * rng.range(0.85, 1.2));
           m4.compose(pos, q, s);
           inst.setMatrixAt(i, m4);
-          // 정점색에 곱해지는 값이라 1 근처로 두고, 나무마다 톤만 살짝 달라지게 한다는 뜻
+          // 정점색에 곱해지는 값이라 1 근처로 두고, 나무마다 톤만 달라지게 한다는 뜻
           const t = new THREE.Color(rng.pick(k.tint)), base = new THREE.Color(k.tint[0]);
-          c.set(t.r / base.r, t.g / base.g, t.b / base.b).multiplyScalar(rng.range(0.92, 1.08));
+          c.set(t.r / base.r, t.g / base.g, t.b / base.b).multiplyScalar(rng.range(0.88, 1.12));
           inst.setColorAt(i, c);
         });
         inst.instanceMatrix.needsUpdate = true;
-        inst.castShadow = castShadow;
+        inst.castShadow = shadow;
         inst.receiveShadow = false;
         inst.frustumCulled = false;
-        inst.name = `${near ? 'near' : 'far'}-${k.name}-${v}`;
+        inst.name = `${['far', 'mid', 'near'][lod]}-${k.name}-${v}`;
         group.add(inst);
       }
-    }
+    });
   };
-  build(nearPts, true, true);
-  build(farPts, false, false);
+  const close = nearPts.filter((p) => Math.hypot(p[0], p[1]) < 125);
+  const middle = nearPts.filter((p) => Math.hypot(p[0], p[1]) >= 125);
+  build(close, 2, true);
+  build(middle, 1, false);
+  build(farPts, 0, false);
   group.userData.count = nearPts.length + farPts.length;
   return group;
 }

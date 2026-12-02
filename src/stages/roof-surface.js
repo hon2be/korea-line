@@ -34,8 +34,11 @@ export function makeSurface({ ex, ez, rise, run = ez, lift = 0.8, swell = 0.7, g
   };
   const warp = (x, z, out) => {
     const ax = abs(x), az = abs(z), w = 1 - qHip(x, z);
-    out[0] = x + sgn(x) * swell * Math.pow(clamp(az / ez, 0, 1), 2.4) * w;
-    out[1] = z + sgn(z) * swell * Math.pow(clamp(ax / ex, 0, 1), 2.4) * w;
+    // 앞 처마선은 z 가 가운데에서 모서리로 갈수록 바깥으로 밀리고, 옆 처마선은 x 가 그렇게 밀린다는 뜻 (안허리곡)
+    // 서로 곱하는 항은 자기 처마 가까이에서만 밀리게 해서 처마 한가운데가 갈라지지 않게 한다
+    const fx = clamp(ax / ex, 0, 1), fz = clamp(az / ez, 0, 1);
+    out[0] = x + sgn(x) * swell * Math.pow(fz, 2.4) * fx * fx * w;
+    out[1] = z + sgn(z) * swell * Math.pow(fx, 2.4) * fz * fz * w;
     return out;
   };
   const _w = [0, 0];
@@ -62,7 +65,7 @@ export function makeSurface({ ex, ez, rise, run = ez, lift = 0.8, swell = 0.7, g
   return { ex, ez, rise, run, rl, zp, gOff, hasGable, board, P, N, height, warp, qHip, xbAt, zhAt, lift, swell };
 }
 
-const SIDE_STEP = 0.5;
+const SIDE_STEP = 0.6;
 
 /** 한 면(앞 또는 옆)의 격자 점 목록 (1사분면 기준). rows[j] = 줄마다 [x,z] 배열이라는 뜻 */
 function faceRows(S, kind, cols) {
@@ -95,7 +98,7 @@ function faceRows(S, kind, cols) {
  */
 export function buildShell(S, { drop = 0.035 } = {}) {
   const top = new Mesh3(), under = new Mesh3(), wall = new Mesh3();
-  const cols = Math.max(24, Math.ceil((2 * S.ex) / 0.5));
+  const cols = Math.max(24, Math.ceil((2 * S.ex) / 0.6));
   const dark = rgb(0x17120f), rimC = rgb(0x2a1e16);
   const v = new THREE.Vector3();
   const faces = [];
@@ -111,7 +114,6 @@ export function buildShell(S, { drop = 0.035 } = {}) {
   for (const f of faces) {
     const { rows, kind } = f;
     const R = rows.length, C = rows[0].length;
-    const sgnFlip = f.sx * f.sz < 0 ? -1 : 1;            // 거울로 뒤집으면 감기는 방향도 뒤집힌다는 뜻
     const make = (mesh, dy, flipUnder) => {
       const id = [];
       for (let j = 0; j < R; j++) {
@@ -127,16 +129,12 @@ export function buildShell(S, { drop = 0.035 } = {}) {
         id.push(rowIds);
       }
       // 앞면은 줄이 z 방향, 옆면은 x 방향이라 감기는 방향이 다르다는 뜻 (아래서 법선을 보고 한 번에 맞춘다)
-      const wantUp = flipUnder ? -1 : 1;
-      let sum = 0;
       for (let j = 0; j < R - 1; j++) {
         for (let i = 0; i < C - 1; i++) {
           const a = id[j][i], b = id[j][i + 1], c = id[j + 1][i], d = id[j + 1][i + 1];
           mesh.quad(a, b, c, d);
         }
       }
-      // 첫 삼각형 법선의 y 부호를 보고, 바라는 방향이 아니면 이 면의 인덱스를 전부 뒤집는다는 뜻
-      void sum; void wantUp; void sgnFlip;
       return id;
     };
     // 감기는 방향을 계산으로 정한다: 윗면은 y+ 를, 밑면은 y- 를 보게

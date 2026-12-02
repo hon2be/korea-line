@@ -168,7 +168,7 @@ export function chunkedLod(items, levels, material, { chunk = 12, hideAt = null,
   const group = new THREE.Group();
   const cells = new Map();
   for (const it of items) {
-    const key = `${Math.floor(it.x / chunk)}|${Math.floor(it.z / chunk)}|${Math.floor(it.y / (chunk * 1.5))}`;
+    const key = `${Math.floor(it.x / chunk)}|${Math.floor(it.z / chunk)}`;   // 높이는 가르지 않는다는 뜻 (지붕 로컬 y 가 0 을 걸쳐 칸이 둘로 쪼개지던 것을 막는다)
     let c = cells.get(key);
     if (!c) { c = { list: [], sum: new THREE.Vector3() }; cells.set(key, c); }
     c.list.push(it); c.sum.x += it.x; c.sum.y += it.y; c.sum.z += it.z;
@@ -191,8 +191,8 @@ export function chunkedLod(items, levels, material, { chunk = 12, hideAt = null,
     };
     const lod = new THREE.LOD();
     lod.position.set(cx, cy, cz);
-    levels.forEach((l, i) => lod.addLevel(mk(l.geo), l.dist, i ? 5 : 0));
-    if (hideAt != null) lod.addLevel(new THREE.Object3D(), hideAt, 8);
+    levels.forEach((l, i) => lod.addLevel(mk(l.geo), l.dist, i ? 0.08 : 0));   // 경계에서 깜빡이지 않게 거리의 8% 만큼 여유를 둔다는 뜻
+    if (hideAt != null) lod.addLevel(new THREE.Object3D(), hideAt, 0.08);
     group.add(lod);
   }
   group.userData.cells = cells.size;
