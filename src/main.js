@@ -7,7 +7,7 @@ import { createAtmosphere } from './render/atmosphere.js';
 import { createLighting } from './render/lighting.js';
 import { createTimeOfDay } from './render/timeofday.js';
 import { LAYER } from './render/globals.js';
-import { STAGES, stageReady } from './stages/index.js';
+import { STAGES, stageReady, stageDone } from './stages/index.js';
 import { disposeTree } from './stages/kit.js';
 import { createCameraman } from './director/cameraman.js';
 import { SHOT_KEYS } from './director/shots.js';
@@ -57,10 +57,11 @@ async function boot() {
 
   const hud = createHud({ enabled: !noUi, onPick: (i) => enterStage(i) });
 
-  const nextReady = (from, step) => {
+  // doneOnly 면 만든 명소만 건너뛰고, 아니면 임시 장면까지 포함해 한 칸씩 이동한다는 뜻
+  const nextStage = (from, step, doneOnly = false) => {
     for (let n = 1; n <= STAGES.length; n++) {
       const i = (from + step * n + STAGES.length * 2) % STAGES.length;
-      if (stageReady(i)) return i;
+      if (doneOnly ? stageDone(i) : stageReady(i)) return i;
     }
     return from;
   };
@@ -86,7 +87,7 @@ async function boot() {
 
   // 감독 모드에서 한 명소를 한 바퀴 돌고 나면 다음 명소로 넘어간다는 뜻
   cameraman.on('round', () => {
-    const next = nextReady(state.index, 1);
+    const next = nextStage(state.index, 1, true);
     if (next === state.index) return false;
     enterStage(next);
     return true;
@@ -96,7 +97,7 @@ async function boot() {
   loader.set(0.45, '명소를 세우는 중');
   const first = Math.max(0, number('stage', 1) - 1);
   await enterStage(
-    stageReady(first) ? first : nextReady(first, 1),
+    stageReady(first) ? first : nextStage(first, 1),
     SHOT_KEYS.includes(params.get('cam')) ? params.get('cam') : 'hero',
     params.has('time') ? number('time', 0.06) : null,
   );
@@ -112,8 +113,8 @@ async function boot() {
     if (k === 'd') { const on = !cameraman.director; cameraman.setDirector(on); hud.setDirector(on); }
     else if (k === 'h') hud.togglePhoto();
     else if (k === 't') { state.timeStop = (state.timeStop + 1) % TIME_STOPS.length; tod.set(TIME_STOPS[state.timeStop]); state.envDirty = true; }
-    else if (k === '[') enterStage(nextReady(state.index, -1));
-    else if (k === ']') enterStage(nextReady(state.index, 1));
+    else if (k === '[') enterStage(nextStage(state.index, -1));
+    else if (k === ']') enterStage(nextStage(state.index, 1));
     else if (k >= '1' && k <= String(SHOT_KEYS.length)) { cameraman.select(SHOT_KEYS[Number(k) - 1]); hud.setDirector(false); }
     else if (k === 'escape' && hud.photo) hud.togglePhoto();
   });

@@ -1,0 +1,3 @@
+#!/bin/sh
+# 커밋 직전에 하네스 검사를 돌려서 실패하면 커밋을 막는다는 뜻
+node tools/check.mjs || { echo "하네스 검사 실패: harness/규칙.md 를 확인하세요"; exit 1; }

@@ -47,6 +47,7 @@ body { word-break: keep-all; overflow-wrap: break-word; }
   background: rgba(243, 236, 224, 0.22); transition: background 0.25s, height 0.25s;
 }
 #stage-dots button.ready { background: rgba(243, 236, 224, 0.55); }
+#stage-dots button.planned { background: rgba(243, 236, 224, 0.28); }
 #stage-dots button.current { background: var(--accent); height: 26px; }
 #stage-dots button:disabled { cursor: default; background: rgba(243, 236, 224, 0.12); }
 
@@ -74,3 +75,6 @@ body.director #hud.keep-ui { opacity: 1; }
 
 /* hud=0 이면 화면에 아무 글자도 안 올린다는 뜻 (영상 녹화용) */
 body.no-ui #hud, body.no-ui #lower-third { display: none; }
+
+/* 하단 자막은 감독 모드에서만 보인다는 뜻. 수동 모드는 상단 카드로 충분하다 */
+body:not(.director) #lower-third { display: none; }

@@ -1,10 +1,9 @@
 // 01 경복궁 근정전. 치수는 아직 대략값이라는 뜻 (build-log/01-근정전.md 에서 출처 확인 중)
 // 좌표: 건물 정면이 +Z 를 보고, 어도는 +Z 쪽 근정문까지 뻗는다. 땅 높이는 y=0 이라는 뜻
 import * as THREE from 'three/webgpu';
-import { createNoise } from '../core/noise.js';
 import { Rng } from '../core/rng.js';
 import {
-  stoneMaterial, paint, tileMaterial, dancheongBand, latticePanel, rafterUnderside, roofGeometry, mesh, box,
+  stoneMaterial, paint, tileMaterial, dancheongBand, latticePanel, rafterUnderside, roofGeometry, mesh, box, mountain,
 } from './kit.js';
 
 const TIER = 1.3;          // 월대 한 단 높이
@@ -273,45 +272,4 @@ function ridgeOrnament(g, y, hx, hz, gx, mat, accent) {
     const w = box(0.9, 1.6, 1.1, accent, s * (half + 0.1), y, 0);
     g.add(w);
   }
-}
-
-/** 소리 없이 멀리 서 있는 산. 낮은 곳은 숲 초록, 높은 곳은 바위 빛으로 칠한다는 뜻 */
-function mountain({ x, z, w, d, h, seed, textures, rock = false }) {
-  const nx = 120, nz = 70;
-  const { fbm, ridged } = createNoise(seed);
-  const pos = new Float32Array((nx + 1) * (nz + 1) * 3);
-  const col = new Float32Array((nx + 1) * (nz + 1) * 3);
-  const idx = [];
-  const forest = new THREE.Color(0x3f5236), stoneC = new THREE.Color(rock ? 0x8e897e : 0x6f6a5e), tmp = new THREE.Color();
-  let k = 0;
-  for (let j = 0; j <= nz; j++) {
-    for (let i = 0; i <= nx; i++) {
-      const u = i / nx - 0.5, v = j / nz;
-      const shape = Math.max(0, 1 - Math.pow(Math.abs(u) * 2, 1.7)) * Math.pow(Math.sin(Math.min(1, v * 1.1) * Math.PI * 0.5), 1.4) * (1 - 0.5 * v);
-      // 큰 덩어리(fbm)에 뾰족한 능선(ridged)을 섞어 한국 산 같은 암릉을 낸다는 뜻
-      const n = Math.min(1.1, Math.max(0.35, 0.75 + 0.9 * fbm(u * 3.2 + 10, v * 2.6)));
-      const crag = ridged(u * 7, v * 5 + 4);
-      const y = h * shape * n * (0.72 + 0.42 * crag);
-      pos[k] = u * w; pos[k + 1] = y; pos[k + 2] = -v * d + d / 2;
-      const rockMix = Math.min(1, Math.max(0, (y / h - (rock ? 0.18 : 0.45)) / 0.3));
-      tmp.copy(forest).lerp(stoneC, rockMix);
-      col[k] = tmp.r; col[k + 1] = tmp.g; col[k + 2] = tmp.b;
-      k += 3;
-    }
-  }
-  for (let j = 0; j < nz; j++) {
-    for (let i = 0; i < nx; i++) {
-      const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d2 = c + 1;
-      idx.push(a, b, c, b, d2, c);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
-  const m = mesh(geo, mat, { cast: false });
-  m.position.set(x, -2, z);
-  return m;
 }

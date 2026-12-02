@@ -1,5 +1,5 @@
 // HUD. 명소 카드, 20곳 눈금, 시간대 문구, 감독 모드용 하단 자막을 맡는다는 뜻
-import { STAGES, stageReady } from '../stages/index.js';
+import { STAGES, stageReady, stageDone } from '../stages/index.js';
 
 const $ = (id) => document.getElementById(id);
 const pad = (n) => String(n).padStart(2, '0');
@@ -21,10 +21,10 @@ export function createHud({ onPick, enabled = true }) {
   STAGES.forEach((s, i) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.title = stageReady(i) ? `${pad(i + 1)} ${s.name}` : `${pad(i + 1)} ${s.name} (제작 예정)`;
+    b.title = stageDone(i) ? `${pad(i + 1)} ${s.name}` : `${pad(i + 1)} ${s.name} (제작 예정 · 임시 장면)`;
     b.setAttribute('aria-label', b.title);
     b.disabled = !stageReady(i);
-    if (stageReady(i)) b.classList.add('ready');
+    b.classList.add(stageDone(i) ? 'ready' : 'planned');
     b.addEventListener('click', () => onPick(i));
     dots.appendChild(b);
   });
@@ -36,11 +36,13 @@ export function createHud({ onPick, enabled = true }) {
       const s = STAGES[index];
       $('card-no').textContent = `${pad(index + 1)} / ${STAGES.length}`;
       $('card-name').textContent = s.name;
-      $('card-place').textContent = s.place;
+      // 아직 안 만든 곳은 완성본으로 오해하지 않게 화면에도 적는다는 뜻
+      const tag = stageDone(index) ? '' : ' · 제작 예정 (임시 장면)';
+      $('card-place').textContent = s.place + tag;
       [...dots.children].forEach((d, i) => d.classList.toggle('current', i === index));
       $('lt-no').textContent = `${pad(index + 1)} / ${STAGES.length}`;
       $('lt-name').textContent = s.name;
-      $('lt-place').textContent = s.place;
+      $('lt-place').textContent = s.place + tag;
     },
     setClock(t) { $('clock-label').textContent = clockLabel(t); },
     /** 명소에 들어설 때 하단 자막을 잠깐 보여 준다는 뜻 */

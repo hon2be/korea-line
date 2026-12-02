@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+// 하네스 자동 검사. 규칙 문서(harness/규칙.md)에서 기계로 확인할 수 있는 것만 여기서 막는다는 뜻
+// 사용: node tools/check.mjs            검사
+//       node tools/check.mjs --update-baseline   현재 수치를 래칫 기준선으로 저장
+import { readFileSync, readdirSync, existsSync, writeFileSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { join, extname, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const BASELINE = join(ROOT, 'tools/baseline.json');
+const inCI = !!process.env.CI;
+const results = [];
+const add = (id, rule, status, msg) => results.push({ id, rule, status, msg });
+
+const read = (p) => readFileSync(join(ROOT, p), 'utf8');
+const walk = (dir, out = []) => {
+  const abs = join(ROOT, dir);
+  if (!existsSync(abs)) return out;
+  for (const name of readdirSync(abs)) {
+    const rel = join(dir, name);
+    if (statSync(join(ROOT, rel)).isDirectory()) walk(rel, out); else out.push(rel);
+  }
+  return out;
+};
+// 쉘을 거치지 않고 인자 배열로 git 을 부른다는 뜻
+const git = (...args) => { try { return execFileSync('git', args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return null; } };
+
+// ---------- 명소 목록 (R01, R13) ----------
+const indexSrc = read('src/stages/index.js');
+const defsBlock = indexSrc.slice(indexSrc.indexOf('const defs = ['), indexSrc.indexOf('];', indexSrc.indexOf('const defs = [')));
+const rows = defsBlock.split('\n').filter((l) => /^\s*(\[\s*'[a-z0-9-]+'|\{\s*id:\s*')/.test(l));
+add('C01', 'R01', rows.length === 20 ? 'PASS' : 'FAIL', `명소 ${rows.length}곳 (20곳이어야 함)`);
+
+// ---------- 완성 명소의 제작 기록 (R04) ----------
+const HEADINGS = ['## 1. 참고 수집', '## 2. 지시', '## 3. 생성 과정', '## 4. 렌더 스틸', '## 5. 틀린 곳과 고친 곳', '## 6. 영상 자막 후보'];
+rows.forEach((line, i) => {
+  if (!/done:\s*true/.test(line)) return;
+  const nn = String(i + 1).padStart(2, '0');
+  const file = existsSync(join(ROOT, 'build-log')) ? readdirSync(join(ROOT, 'build-log')).find((f) => f.startsWith(`${nn}-`) && f.endsWith('.md')) : null;
+  if (!file) { add('C02', 'R04', 'FAIL', `${nn}번은 완성 처리인데 build-log/${nn}-*.md 가 없음`); return; }
+  const text = read(join('build-log', file));
+  const missing = HEADINGS.filter((h) => !text.includes(h));
+  add('C02', 'R04', missing.length ? 'FAIL' : 'PASS', missing.length ? `${file} 에 빠진 항목: ${missing.join(', ')}` : `${file} 6항목 모두 있음`);
+});
+
+// ---------- 이미지·모델·오디오 파일 금지 (R02) ----------
+const BINARY = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.glb', '.gltf', '.obj', '.fbx', '.mp3', '.wav', '.ogg', '.mp4', '.mov', '.hdr', '.exr', '.ktx2']);
+const binaries = [...walk('src'), ...walk('public')].filter((f) => BINARY.has(extname(f).toLowerCase()));
+add('C03', 'R02', binaries.length ? 'FAIL' : 'PASS', binaries.length ? `에셋 파일 발견: ${binaries.join(', ')}` : 'src·public 에 이미지·모델·오디오 파일 없음');
+
+// ---------- 로드뷰 캡쳐는 저장소에 올리지 않는다 (R05, R18) ----------
+const trackedRefs = git('ls-files', 'refs');
+add('C04', 'R05', trackedRefs ? 'FAIL' : 'PASS', trackedRefs ? `refs/ 가 git 에 올라가 있음: ${trackedRefs.split('\n')[0]} …` : 'refs/ 는 git 추적 대상이 아님');
+
+// ---------- 조사 파일: 출처 URL 2개 이상 (R06) ----------
+const research = walk('build-log/research').filter((f) => /\/(?!00-)\d\d-.+\.md$/.test(f));
+const weak = research.filter((f) => (read(f).match(/https?:\/\//g) || []).length < 2);
+add('C05', 'R06', weak.length ? 'FAIL' : 'PASS', weak.length ? `출처 URL 이 2개 미만: ${weak.map((f) => f.split('/').pop()).join(', ')}` : `조사 파일 ${research.length}개 모두 출처 2개 이상`);
+
+// ---------- 폰트와 한글 줄바꿈 (R12) ----------
+const html = read('index.html');
+const css = read('src/ui/style.css');
+const fontsOk = /fonts\.googleapis\.com/.test(html) && /Noto\+Serif\+KR/.test(html) && /Noto\+Sans\+KR/.test(html);
+add('C06', 'R12', fontsOk ? 'PASS' : 'FAIL', fontsOk ? 'Google Fonts(Noto Serif KR · Noto Sans KR) 연결됨' : 'index.html 에 Google Fonts 연결이 없음');
+add('C07', 'R12', /word-break:\s*keep-all/.test(css) ? 'PASS' : 'FAIL', 'style.css 에 word-break: keep-all');
+const externals = [...html.matchAll(/<(?:script|link)[^>]+(?:src|href)="(https?:\/\/[^"]+)"/g)].map((m) => m[1]).filter((u) => !/fonts\.(googleapis|gstatic)\.com/.test(u));
+add('C08', 'R12', externals.length ? 'FAIL' : 'PASS', externals.length ? `허용 밖 외부 리소스: ${externals.join(', ')}` : 'Google Fonts 외 외부 스크립트·스타일 없음');
+
+// ---------- 커밋 이메일과 민감 문자열 (R14, R18) ----------
+const email = git('config', 'user.email');
+if (email === null) add('C09', 'R14', 'WARN', 'git 저장소가 아니라 이메일 검사를 건너뜀');
+else add('C09', 'R14', /users\.noreply\.github\.com$/.test(email) ? 'PASS' : 'FAIL', `커밋 이메일: ${email} (noreply 주소여야 함)`);
+
+const SENSITIVE = /saysun34|gh[opsu]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|api[_-]?key\s*[:=]\s*['"][^'"]{8,}/i;
+const scan = [...walk('src'), ...walk('build-log'), ...walk('harness'), 'README.md', 'index.html', 'package.json'].filter((f) => existsSync(join(ROOT, f)) && !BINARY.has(extname(f)));
+const leaks = scan.filter((f) => SENSITIVE.test(read(f)));
+add('C10', 'R18', leaks.length ? 'FAIL' : 'PASS', leaks.length ? `개인 주소·토큰 의심 문자열: ${leaks.join(', ')}` : '개인 주소·토큰 의심 문자열 없음');
+
+// ---------- 래칫: 주석 말투(R15), 단색 재질(R07) ----------
+const OWN_DIRS = ['src/stages', 'src/director', 'src/ui', 'src/physics', 'src/water'];
+const ownFiles = [...OWN_DIRS.flatMap((d) => walk(d)), 'src/main.js'].filter((f) => f.endsWith('.js') && existsSync(join(ROOT, f)));
+let englishComments = 0;
+for (const f of ownFiles) {
+  for (const line of read(f).split('\n')) {
+    const m = line.match(/^\s*(?:\/\/|\/\*\*?|\*)\s?(.*)$/);
+    if (!m) continue;
+    const text = m[1].replace(/\*\/\s*$/, '').trim();
+    if (text.length < 14 || /[가-힣]/.test(text) || /eslint|https?:/.test(text)) continue;
+    if ((text.match(/[A-Za-z]{3,}/g) || []).length >= 3) englishComments++;
+  }
+}
+const flatFiles = ['src/stages/geunjeongjeon.js', 'src/stages/parts.js'].filter((f) => existsSync(join(ROOT, f)));
+let flatPaint = 0;
+for (const f of flatFiles) flatPaint += (read(f).match(/\bpaint\(/g) || []).length;
+
+const current = { englishComments, flatPaint };
+if (process.argv.includes('--update-baseline')) {
+  writeFileSync(BASELINE, `${JSON.stringify(current, null, 2)}\n`);
+  console.log('baseline 저장:', current);
+  process.exit(0);
+}
+if (!existsSync(BASELINE)) {
+  add('C11', 'R15', 'WARN', `baseline 없음. 현재 영어 주석 ${englishComments}줄 (node tools/check.mjs --update-baseline 으로 기준선 저장)`);
+  add('C12', 'R07', 'WARN', `baseline 없음. 현재 단색 paint() 호출 ${flatPaint}곳`);
+} else {
+  const base = JSON.parse(readFileSync(BASELINE, 'utf8'));
+  add('C11', 'R15', englishComments > base.englishComments ? 'FAIL' : 'PASS', `영어 주석 ${englishComments}줄 (기준선 ${base.englishComments}, 늘면 실패)`);
+  add('C12', 'R07', flatPaint > base.flatPaint ? 'FAIL' : 'PASS', `단색 paint() 호출 ${flatPaint}곳 (기준선 ${base.flatPaint}, 늘면 실패)`);
+}
+
+// ---------- 출력 ----------
+const mark = { PASS: '✓', FAIL: '✗', WARN: '!' };
+for (const r of results) console.log(`${mark[r.status]} ${r.id} [${r.rule}] ${r.msg}`);
+const failed = results.filter((r) => r.status === 'FAIL');
+console.log(`\n${failed.length ? `실패 ${failed.length}건` : '통과'} · 경고 ${results.filter((r) => r.status === 'WARN').length}건${inCI ? ' (CI)' : ''}`);
+process.exit(failed.length ? 1 : 0);
