@@ -1,0 +1,107 @@
+#!/usr/bin/env node
+// 푸시 전 스모크 테스트. 푸시할 커밋을 따로 꺼내 빌드하고, 헤드리스 Chrome 으로 열어 "준비 끝"이 뜨는지 보고
+// 스크린샷을 refs/smoke/ 에 남긴다는 뜻. 새 의존성 없이 Chrome DevTools 프로토콜을 Node 내장 WebSocket 으로 직접 쓴다.
+// 사용: node tools/smoke.mjs [커밋]      (기본은 HEAD)
+import { execFileSync, spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, extname, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const rev = process.argv[2] ?? 'HEAD';
+const CHROME = process.env.CHROME_BIN ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const TIMEOUT_MS = 90_000;
+const git = (...args) => execFileSync('git', args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+if (!existsSync(CHROME)) {
+  console.log('! Chrome 을 찾지 못해 스모크 테스트를 건너뜀 (CHROME_BIN 환경변수로 경로 지정 가능)');
+  process.exit(0);
+}
+
+const sha = git('rev-parse', '--short', rev);
+const work = mkdtempSync(join(tmpdir(), 'korea-smoke-'));
+const tree = join(work, 'tree');
+const profile = join(work, 'profile');
+let chrome = null;
+let server = null;
+
+function cleanup() {
+  try { chrome?.kill('SIGKILL'); } catch { /* 이미 끝남 */ }
+  try { server?.close(); } catch { /* 이미 끝남 */ }
+  try { git('worktree', 'remove', '--force', tree); } catch { /* 없으면 넘어감 */ }
+  rmSync(work, { recursive: true, force: true });
+}
+const fail = (msg) => { console.log(`✗ 스모크 실패 (${sha}): ${msg}`); cleanup(); process.exit(1); };
+
+try {
+  // 1. 푸시할 커밋만 꺼내 빌드한다 (작업 중인 파일이 섞이지 않게 한다는 뜻)
+  git('worktree', 'add', '--detach', tree, rev);
+  symlinkSync(join(ROOT, 'node_modules'), join(tree, 'node_modules'));
+  execFileSync(join(ROOT, 'node_modules/.bin/vite'), ['build'], { cwd: tree, stdio: 'pipe' });
+
+  // 2. 빌드 결과를 정적 서버로 띄운다
+  const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+  const dist = join(tree, 'dist');
+  server = createServer((req, res) => {
+    const p = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
+    let file = join(dist, p === '/' ? 'index.html' : p);
+    if (!existsSync(file) || statSync(file).isDirectory()) file = join(dist, 'index.html');
+    res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' });
+    res.end(readFileSync(file));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${server.address().port}/?stage=1&cam=hero`;
+
+  // 3. 헤드리스 Chrome 을 디버그 포트 자동 배정으로 띄운다
+  mkdirSync(profile, { recursive: true });
+  chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--enable-unsafe-webgpu',
+    '--window-size=1600,900', '--no-first-run', '--mute-audio', 'about:blank'], { stdio: 'ignore' });
+  const portFile = join(profile, 'DevToolsActivePort');
+  for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(100);
+  if (!existsSync(portFile)) fail('Chrome 디버그 포트가 열리지 않음');
+  const port = readFileSync(portFile, 'utf8').split('\n')[0];
+
+  const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  let nextId = 1;
+  const pending = new Map();
+  const problems = [];
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg.result ?? msg.error); pending.delete(msg.id); }
+    if (msg.method === 'Runtime.exceptionThrown') problems.push(msg.params.exceptionDetails?.exception?.description ?? msg.params.exceptionDetails?.text);
+    if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') problems.push(msg.params.args.map((a) => a.value ?? a.description).join(' '));
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = nextId++; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  await send('Runtime.enable');
+  await send('Page.enable');
+  await send('Page.navigate', { url });
+
+  // 4. 로딩 문구가 "준비 끝"이 될 때까지 기다린다
+  const read = async () => (await send('Runtime.evaluate', { expression: "document.getElementById('loader-sub')?.textContent ?? ''", returnByValue: true }))?.result?.value ?? '';
+  const until = Date.now() + TIMEOUT_MS;
+  let text = '';
+  while (Date.now() < until) {
+    text = await read();
+    if (text === '준비 끝' || /열 수 없어요|불러오지 못했어요/.test(text)) break;
+    await sleep(500);
+  }
+  if (text === '준비 끝') await sleep(2500);   // 로딩 막이 걷히고 몇 프레임 그릴 시간을 준다는 뜻
+
+  // 5. 스크린샷을 남긴다
+  const shot = await send('Page.captureScreenshot', { format: 'png' });
+  mkdirSync(join(ROOT, 'refs/smoke'), { recursive: true });
+  const out = join(ROOT, `refs/smoke/${sha}.png`);
+  writeFileSync(out, Buffer.from(shot.data, 'base64'));
+
+  if (text !== '준비 끝') fail(`로딩 문구가 "${text}" 에서 멈춤. 스크린샷: ${out}${problems.length ? `, 오류: ${problems[0]}` : ''}`);
+  if (problems.length) fail(`콘솔 오류 ${problems.length}건: ${problems[0]}. 스크린샷: ${out}`);
+  console.log(`✓ 스모크 통과 (${sha}): 준비 끝, 콘솔 오류 없음. 스크린샷: ${out}`);
+  cleanup();
+} catch (error) {
+  fail(error?.message ?? String(error));
+}

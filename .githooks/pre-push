@@ -1,0 +1,3 @@
+#!/bin/sh
+# 푸시 직전에 올라갈 커밋을 따로 빌드해 헤드리스 Chrome 으로 열어 보고, 안 뜨면 푸시를 막는다는 뜻
+node tools/smoke.mjs HEAD || { echo "스모크 테스트 실패: 푸시하지 않습니다 (스크린샷은 refs/smoke/ 에 있음)"; exit 1; }
