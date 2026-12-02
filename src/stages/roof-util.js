@@ -1,0 +1,160 @@
+// 지붕 모듈이 같이 쓰는 도구. 정점 색을 얹는 메시 모으개, 곡선 스윕, 둥근 단면, 행렬 채우기라는 뜻
+import * as THREE from 'three/webgpu';
+
+export const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+export const sgn = (x) => (x < 0 ? -1 : 1);
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// 결정론 난수: 같은 숫자를 넣으면 늘 같은 값이 나온다는 뜻 (기와 색 변주가 새로고침마다 바뀌면 안 되니까)
+export function hash2(a, b = 0, c = 0) {
+  let h = Math.imul(a | 0, 0x85ebca6b) ^ Math.imul(b | 0, 0xc2b2ae35) ^ Math.imul(c | 0, 0x27d4eb2f);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+
+const _c = new THREE.Color();
+export const rgb = (hex) => { _c.set(hex); return [_c.r, _c.g, _c.b]; };
+
+/** 정점 색이 있는 삼각형 모음이라는 뜻. 합쳐서 한 지오메트리로 뽑는다 */
+export class Mesh3 {
+  constructor() { this.pos = []; this.col = []; this.idx = []; }
+  get count() { return this.pos.length / 3; }
+  v(x, y, z, c = [1, 1, 1], k = 1) {
+    this.pos.push(x, y, z);
+    this.col.push(c[0] * k, c[1] * k, c[2] * k);
+    return this.count - 1;
+  }
+  tri(a, b, c) { this.idx.push(a, b, c); }
+  quad(a, b, c, d) { this.idx.push(a, b, c, b, d, c); }
+  toGeometry() {
+    if (!this.idx.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setIndex(this.idx);
+    g.computeVertexNormals();
+    return g;
+  }
+  /** 다른 지오메트리를 행렬로 옮겨 이 메시에 붙인다는 뜻 (정점 색은 mul 로 곱한다) */
+  addGeo(geo, matrix, tint = [1, 1, 1]) {
+    const p = geo.attributes.position, c = geo.attributes.color;
+    const base = this.count, v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(matrix);
+      const cc = c ? [c.getX(i), c.getY(i), c.getZ(i)] : [1, 1, 1];
+      this.v(v.x, v.y, v.z, [cc[0] * tint[0], cc[1] * tint[1], cc[2] * tint[2]]);
+    }
+    const ix = geo.index;
+    if (ix) for (let i = 0; i < ix.count; i++) this.idx.push(base + ix.getX(i));
+    else for (let i = 0; i < p.count; i++) this.idx.push(base + i);
+  }
+}
+
+/** 모서리를 둥글린 직사각형 단면(반시계). cx 가운데, y0 아래, w·h 크기, r 둥글림, n 모서리당 조각 수라는 뜻 */
+export function rrect(cx, y0, w, h, r, n = 3) {
+  const pts = [];
+  const hw = w / 2;
+  r = Math.min(r, hw, h / 2);
+  const corner = (ox, oy, a0) => {
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + (i / n) * (Math.PI / 2);
+      pts.push([ox + Math.cos(a) * r, oy + Math.sin(a) * r]);
+    }
+  };
+  corner(cx + hw - r, y0 + r, -Math.PI / 2);        // 오른쪽 아래
+  corner(cx + hw - r, y0 + h - r, 0);               // 오른쪽 위
+  corner(cx - hw + r, y0 + h - r, Math.PI / 2);     // 왼쪽 위
+  corner(cx - hw + r, y0 + r, Math.PI);             // 왼쪽 아래
+  return pts;
+}
+
+/** 위가 둥근 반원 단면(수키와를 엎어 놓은 모양). 바닥 y0, 반지름 r, 납작함 flat */
+export function dome(cx, y0, r, n = 8, flat = 1) {
+  const pts = [[cx + r, y0]];
+  for (let i = 1; i < n; i++) {
+    const a = (i / n) * Math.PI;
+    pts.push([cx + Math.cos(a) * r, y0 + Math.sin(a) * r * flat]);
+  }
+  pts.push([cx - r, y0]);
+  return pts;
+}
+
+const _up = new THREE.Vector3(0, 1, 0);
+const _t = new THREE.Vector3(), _s = new THREE.Vector3(), _w = new THREE.Vector3();
+
+/**
+ * 곡선(path)을 따라 단면(profile)을 쓸어 관을 만든다는 뜻. 단면은 (옆, 위) 좌표이고 반시계로 돈다.
+ * color 는 [r,g,b] 하나이거나 (점 번호, 길이비율) → [r,g,b] 함수. scale 이 있으면 길이비율에 따라 단면을 키우고 줄인다
+ */
+export function sweep(m, path, profile, color = [1, 1, 1], { caps = true, scale = null, up = _up, roll = null } = {}) {
+  const n = path.length, K = profile.length;
+  const rings = [];
+  let acc = 0;
+  const lens = [0];
+  for (let i = 1; i < n; i++) { acc += path[i].distanceTo(path[i - 1]); lens.push(acc); }
+  for (let i = 0; i < n; i++) {
+    _t.copy(path[Math.min(n - 1, i + 1)]).sub(path[Math.max(0, i - 1)]).normalize();
+    _s.crossVectors(up, _t);
+    if (_s.lengthSq() < 1e-6) _s.set(1, 0, 0);
+    _s.normalize();
+    _w.crossVectors(_t, _s).normalize();
+    if (roll) { // 단면을 길이 방향 축으로 돌린다는 뜻
+      const r = roll(i, lens[i] / (acc || 1));
+      const cs = Math.cos(r), sn = Math.sin(r);
+      const sx = _s.clone().multiplyScalar(cs).addScaledVector(_w, sn);
+      const wx = _w.clone().multiplyScalar(cs).addScaledVector(_s, -sn);
+      _s.copy(sx); _w.copy(wx);
+    }
+    const f = scale ? scale(i, lens[i] / (acc || 1)) : 1;
+    const ring = [];
+    for (let k = 0; k < K; k++) {
+      const [px, py] = profile[k];
+      const c = typeof color === 'function' ? color(i, lens[i] / (acc || 1), k) : color;
+      ring.push(m.v(
+        path[i].x + (_s.x * px + _w.x * py) * f,
+        path[i].y + (_s.y * px + _w.y * py) * f,
+        path[i].z + (_s.z * px + _w.z * py) * f, c));
+    }
+    rings.push(ring);
+  }
+  for (let i = 0; i < n - 1; i++) {
+    for (let k = 0; k < K; k++) {
+      const k2 = (k + 1) % K;
+      m.tri(rings[i][k], rings[i][k2], rings[i + 1][k]);
+      m.tri(rings[i][k2], rings[i + 1][k2], rings[i + 1][k]);
+    }
+  }
+  if (caps) {
+    for (const [ri, flip] of [[0, true], [n - 1, false]]) {
+      const ring = rings[ri];
+      // 캡은 단면 점을 새로 복제해서 평평한 법선을 받게 한다는 뜻
+      const ids = ring.map((_, k) => m.v(m.pos[ring[k] * 3], m.pos[ring[k] * 3 + 1], m.pos[ring[k] * 3 + 2], [m.col[ring[k] * 3], m.col[ring[k] * 3 + 1], m.col[ring[k] * 3 + 2]]));
+      let cx = 0, cy = 0, cz = 0;
+      ring.forEach((id) => { cx += m.pos[id * 3]; cy += m.pos[id * 3 + 1]; cz += m.pos[id * 3 + 2]; });
+      const c = m.v(cx / K, cy / K, cz / K, [m.col[ring[0] * 3], m.col[ring[0] * 3 + 1], m.col[ring[0] * 3 + 2]]);
+      for (let k = 0; k < K; k++) {
+        const k2 = (k + 1) % K;
+        if (flip) m.tri(c, ids[k2], ids[k]); else m.tri(c, ids[k], ids[k2]);
+      }
+    }
+  }
+}
+
+/** 기저 벡터 세 개와 위치로 Float32Array 의 i 번째 행렬 자리를 채운다는 뜻 (인스턴스 수만 개를 빨리 쌓으려고) */
+export function setBasis(arr, i, X, Y, Z, p, sx = 1, sy = 1, sz = 1) {
+  const o = i * 16;
+  arr[o] = X.x * sx; arr[o + 1] = X.y * sx; arr[o + 2] = X.z * sx; arr[o + 3] = 0;
+  arr[o + 4] = Y.x * sy; arr[o + 5] = Y.y * sy; arr[o + 6] = Y.z * sy; arr[o + 7] = 0;
+  arr[o + 8] = Z.x * sz; arr[o + 9] = Z.y * sz; arr[o + 10] = Z.z * sz; arr[o + 11] = 0;
+  arr[o + 12] = p.x; arr[o + 13] = p.y; arr[o + 14] = p.z; arr[o + 15] = 1;
+}
+
+/** 위(Y)와 앞(Z) 방향으로 X 를 구해 오른손 좌표계로 맞춘다는 뜻. Z 는 Y 에 수직으로 눌러 준다 */
+export function frameFromUpFwd(up, fwd, X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3()) {
+  Y.copy(up).normalize();
+  Z.copy(fwd).addScaledVector(Y, -fwd.dot(Y)).normalize();
+  X.crossVectors(Y, Z).normalize();
+  return { X, Y, Z };
+}

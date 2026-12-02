@@ -53,7 +53,7 @@ try {
     res.end(readFileSync(file));
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const url = `http://127.0.0.1:${server.address().port}/?stage=1&cam=hero`;
+  const base = `http://127.0.0.1:${server.address().port}/`;
 
   // 3. 헤드리스 Chrome 을 디버그 포트 자동 배정으로 띄운다
   mkdirSync(profile, { recursive: true });
@@ -79,28 +79,37 @@ try {
   const send = (method, params = {}) => new Promise((r) => { const id = nextId++; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   await send('Runtime.enable');
   await send('Page.enable');
-  await send('Page.navigate', { url });
-
-  // 4. 로딩 문구가 "준비 끝"이 될 때까지 기다린다
-  const read = async () => (await send('Runtime.evaluate', { expression: "document.getElementById('loader-sub')?.textContent ?? ''", returnByValue: true }))?.result?.value ?? '';
-  const until = Date.now() + TIMEOUT_MS;
-  let text = '';
-  while (Date.now() < until) {
-    text = await read();
-    if (text === '준비 끝' || /열 수 없어요|불러오지 못했어요/.test(text)) break;
-    await sleep(500);
-  }
-  if (text === '준비 끝') await sleep(2500);   // 로딩 막이 걷히고 몇 프레임 그릴 시간을 준다는 뜻
-
-  // 5. 스크린샷을 남긴다
-  const shot = await send('Page.captureScreenshot', { format: 'png' });
+  // 근정전(건물)과 월지(물 시뮬레이션)를 모두 열어 본다는 뜻. 쿼리를 직접 주면 그것만 연다
+  const queries = process.argv[3] ? [process.argv[3]] : ['stage=1&cam=hero', 'stage=11&cam=hero'];
   mkdirSync(join(ROOT, 'refs/smoke'), { recursive: true });
-  const out = join(ROOT, `refs/smoke/${sha}.png`);
-  writeFileSync(out, Buffer.from(shot.data, 'base64'));
-
-  if (text !== '준비 끝') fail(`로딩 문구가 "${text}" 에서 멈춤. 스크린샷: ${out}${problems.length ? `, 오류: ${problems[0]}` : ''}`);
-  if (problems.length) fail(`콘솔 오류 ${problems.length}건: ${problems[0]}. 스크린샷: ${out}`);
-  console.log(`✓ 스모크 통과 (${sha}): 준비 끝, 콘솔 오류 없음. 스크린샷: ${out}`);
+  const read = async () => (await send('Runtime.evaluate', { expression: "document.getElementById('loader-sub')?.textContent ?? ''", returnByValue: true }))?.result?.value ?? '';
+  for (const query of queries) {
+    problems.length = 0;
+    await send('Page.navigate', { url: `${base}?${query}` });
+    await sleep(800);
+    // 로딩 문구가 "준비 끝"이 될 때까지 기다린다
+    const until = Date.now() + TIMEOUT_MS;
+    let text = '';
+    while (Date.now() < until) {
+      text = await read();
+      if (text === '준비 끝' || /열 수 없어요|불러오지 못했어요/.test(text)) break;
+      await sleep(500);
+    }
+    if (text === '준비 끝') {
+      // 로딩 막이 완전히 사라질 때까지(투명도 0) 기다려야 장면이 가려지지 않은 채 찍힌다는 뜻
+      const gone = "(() => { const l = document.getElementById('loader'); return !l || (l.classList.contains('done') && getComputedStyle(l).visibility === 'hidden'); })()";
+      const waitUntil = Date.now() + 20_000;
+      while (Date.now() < waitUntil && !(await send('Runtime.evaluate', { expression: gone, returnByValue: true }))?.result?.value) await sleep(300);
+      await sleep(2500);   // 그 뒤 몇 프레임 더 그릴 시간을 준다는 뜻
+    }
+    const shot = await send('Page.captureScreenshot', { format: 'png' });
+    const slug = query.replace(/[^a-z0-9]+/gi, '-');
+    const out = join(ROOT, `refs/smoke/${sha}-${slug}.png`);
+    writeFileSync(out, Buffer.from(shot.data, 'base64'));
+    if (text !== '준비 끝') fail(`[${query}] 로딩 문구가 "${text}" 에서 멈춤. 스크린샷: ${out}${problems.length ? `, 오류: ${problems[0]}` : ''}`);
+    if (problems.length) fail(`[${query}] 콘솔 오류 ${problems.length}건: ${problems[0]}. 스크린샷: ${out}`);
+    console.log(`✓ 스모크 통과 (${sha}) [${query}]: 준비 끝, 콘솔 오류 없음. 스크린샷: ${out}`);
+  }
   cleanup();
 } catch (error) {
   fail(error?.message ?? String(error));

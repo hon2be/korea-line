@@ -1,5 +1,5 @@
 // 코리아 라인. 20곳 명소를 한 곳씩 세워 놓고 카메라가 돌아다니며 찍는다는 뜻
-// URL 옵션: director=1 감독 모드로 시작 · stage=1..20 · cam=hero|walk|low|drone|detail|crane · time=0..1 · hud=0 · dayspeed=1
+// URL 옵션: director=1 감독 모드로 시작 · physics=0 물리·물 소품 끔 · stage=1..20 · cam=hero|walk|low|drone|detail|crane · time=0..1 · hud=0 · dayspeed=1
 import * as THREE from 'three/webgpu';
 import { createRenderer, createPipeline, pixelRatioFor } from './render/pipeline.js';
 import { createNoiseTextures } from './render/noise-textures.js';
@@ -13,6 +13,7 @@ import { createCameraman } from './director/cameraman.js';
 import { SHOT_KEYS } from './director/shots.js';
 import { createHud } from './ui/hud.js';
 import { loader } from './ui/loader.js';
+import { createPhysics } from './physics/world.js';
 
 const params = new URLSearchParams(location.search);
 const number = (key, fallback) => (params.has(key) && Number.isFinite(Number(params.get(key))) ? Number(params.get(key)) : fallback);
@@ -49,6 +50,9 @@ async function boot() {
   atmosphere.apply(tod.params);
   lighting.apply(tod.params);
 
+  // 물리(Rapier)는 기본 켬. physics=0 이면 월드를 아예 안 만든다는 뜻
+  const physics = params.get('physics') === '0' ? null : await createPhysics();
+
   const cameraman = createCameraman({ camera });
   const noUi = params.get('hud') === '0';
   document.body.classList.toggle('no-ui', noUi);
@@ -69,8 +73,10 @@ async function boot() {
   async function enterStage(i, shot = 'hero', time = null) {
     if (!stageReady(i)) return false;
     const meta = STAGES[i];
-    const built = meta.build({ textures });
-    if (state.current) { scene.remove(state.current.root); disposeTree(state.current.root); }
+    // 이전 명소를 먼저 치우고(물 버퍼 포함) 물리 월드를 비운 뒤에 새 명소를 세운다는 뜻
+    if (state.current) { scene.remove(state.current.root); state.current.dispose?.(); disposeTree(state.current.root); state.current = null; }
+    physics?.reset();
+    const built = meta.build({ textures, renderer, atmosphere, physics });
     state.current = built;
     scene.add(built.root);
     state.index = i;
@@ -112,6 +118,7 @@ async function boot() {
     const k = e.key.toLowerCase();
     if (k === 'd') { const on = !cameraman.director; cameraman.setDirector(on); hud.setDirector(on); }
     else if (k === 'h') hud.togglePhoto();
+    else if (k === 'p') state.current?.props?.drop();
     else if (k === 't') { state.timeStop = (state.timeStop + 1) % TIME_STOPS.length; tod.set(TIME_STOPS[state.timeStop]); state.envDirty = true; }
     else if (k === '[') enterStage(nextStage(state.index, -1));
     else if (k === ']') enterStage(nextStage(state.index, 1));
@@ -135,6 +142,10 @@ async function boot() {
     tod.update(dt);
     hud.setClock(tod.t);
     if (cameraman.update(dt)) lighting.cameraChanged();
+    // 수동으로 둘러볼 때만 충돌체를 뚫지 않게 밀어낸다. 감독 모드의 샷은 대본대로라는 뜻
+    if (physics && !cameraman.director) physics.pushOut(camera.position, 0.45);
+    physics?.step(dt);
+    state.current?.update?.(dt, { director: cameraman.director });
     atmosphere.apply(tod.params);
     lighting.apply(tod.params);
     renderer.toneMappingExposure = tod.params.exposure;
@@ -151,7 +162,7 @@ async function boot() {
   setTimeout(() => loader.done(), 350);
 
   // 캡쳐·점검용 손잡이라는 뜻
-  window.__korea = { state, cameraman, tod, enterStage, scene, camera, renderer };
+  window.__korea = { state, cameraman, tod, enterStage, scene, camera, renderer, physics };
 }
 
 boot().catch((error) => {

@@ -2,162 +2,280 @@
 // 좌표: 건물 정면이 +Z 를 보고, 어도는 +Z 쪽 근정문까지 뻗는다. 땅 높이는 y=0 이라는 뜻
 import * as THREE from 'three/webgpu';
 import { Rng } from '../core/rng.js';
+import { buildScenery } from './scenery.js';
+import { outerGround } from './scenery-ground.js';
 import {
-  stoneMaterial, paint, tileMaterial, dancheongBand, latticePanel, rafterUnderside, roofGeometry, mesh, box, mountain,
+  stoneMaterial, paint, tileMaterial, dancheongBand, mesh, GRANITE,
+  woodColumn, woodBeam, plasterWall, yangseong, marbleStone, vcolWeathered,
 } from './kit.js';
+import {
+  Batch, instanced, buildHall, xf, tintPaint, plaqueMaterial,
+  balusterGeo, seosuGeo, deumeGeo, hyangroGeo, pumgyeGeo,
+} from './parts.js';
 
-const TIER = 1.3;          // 월대 한 단 높이
-const HALL = { bay: 6, bayZ: 4.2, nx: 5, nz: 5, h1: 5.4 };
+const TIER = 1.36;         // 월대 한 단 높이. 상하 합 2.72m 에 맞췄다는 뜻 (계단 여섯 칸이면 한 칸 약 0.23m)
+// 중층 본당: 아래층은 기둥 높이를 낮추고 처마를 깊게, 위층은 한 칸 안으로 들인다는 뜻
+const HALL_LOWER = {
+  bays: [5.29, 6.53, 6.84, 6.53, 5.29], baysZ: [5.29, 3.42, 3.42, 3.42, 5.29],   // 정면 17·21·22·21·17척, 측면 17·11·11·11·17척
+  colH: 4.84, ovh: 5.2, rise: 2.8, run: 6.5, open: [0, 2, 4], lift: 0.8, swell: 0.7, kx: 1.3,
+};
+const HALL_UPPER = {
+  bays: [3.9, 6.53, 6.84, 6.53, 3.9], baysZ: [3.89, 3.42, 3.42, 3.42, 3.89],   // 위층은 모서리 퇴칸만 줄어 폭이 아래의 0.91배
+  colH: 4.1, ovh: 5.0, rise: 4.6, scale: 0.85, pad: false, lift: 0.9, swell: 0.7, kx: 1.4, plaque: {},
+};
 
 export function build({ textures }) {
   const root = new THREE.Group();
   root.name = 'geunjeongjeon';
 
-  const stone = stoneMaterial(textures, { base: 0x8f8b83, tile: 56, cells: 1 });
-  const stoneLight = stoneMaterial(textures, { base: 0xa8a49b, tile: 40, cells: 1.4 });
-  const stoneDark = stoneMaterial(textures, { base: 0x77746d, tile: 30, cells: 1.6 });
-  const red = paint(0x9b2f25, 0.7);
-  const plaster = paint(0xd2c9b6, 0.95);
-  const roofTile = tileMaterial(textures);
-  const band = dancheongBand(textures);
-  const lattice = latticePanel();
-  const rafters = rafterUnderside();
+  const stone = stoneMaterial(textures, { base: GRANITE.mid, tile: 56, cells: 1 });
+  const stoneLight = stoneMaterial(textures, { base: GRANITE.light, tile: 40, cells: 1.4 });
+  const stoneDark = stoneMaterial(textures, { base: GRANITE.dark, tile: 30, cells: 1.6 });
   const dark = paint(0x0b0907, 1);
+  const wood = woodBeam(textures);
+  const M = {
+    textures, dark, stone, stoneLight, stoneDark,
+    woodColumn: woodColumn(textures), woodBeam: wood, plaster: plasterWall(textures), yangseong: yangseong(textures),
+    roofTile: tileMaterial(textures), band: dancheongBand(textures),
+    plaque: plaqueMaterial(), plaqueFrame: tintPaint(0x14100c, 0.6),
+    vcol: vcolWeathered(textures), vcolDouble: vcolWeathered(textures, { double: true }),
+    tint: tintPaint(0xffffff, 0.7), makse: tintPaint(0x9a9d97, 0.55),
+  };
+  const rng = new Rng(11);
 
   // ---------- 땅: 바깥은 흙, 조정은 박석 ----------
-  const earth = stoneMaterial(textures, { base: 0x6d655a, tile: 120, seam: 0, rough: 1 });
-  const outer = mesh(new THREE.PlaneGeometry(9000, 9000), earth, { cast: false });
-  outer.rotation.x = -Math.PI / 2;
-  outer.position.y = -0.05;
-  root.add(outer);
+  root.add(outerGround({ textures }));   // 풀밭·흙길이 섞인 바깥 땅은 scenery-ground.js 에 있다는 뜻
+
+  const S = new Batch();   // 돌로 된 것(월대·계단·난간·어도)을 한 통에 모은다는 뜻
+  const PI = Math.PI;
 
   const yard = mesh(new THREE.PlaneGeometry(120, 150), stone, { cast: false });
   yard.rotation.x = -Math.PI / 2;
   yard.position.set(0, 0, 55);
   root.add(yard);
 
-  // ---------- 월대: 2단 ----------
-  const lower = box(66, TIER, 56, stoneLight, 0, 0, 11);
-  const upper = box(54, TIER, 40, stoneLight, 0, TIER, 3);
-  root.add(lower, upper);
+  // ---------- 월대: 2단. 지대석 · 면석 · 갑석을 겹쳐 쌓는다는 뜻 ----------
+  // 크기는 궁궐지 척수(1척 0.311m)를 미터로 옮긴 값. 동서 폭은 건물 30.5m 에 양옆 4.9m 와 4.8m 씩이라는 뜻
+  const UP = { x0: -20.2, x1: 20.2, z0: -15.6, z1: 26.0 };
+  const LO = { x0: -25.0, x1: 25.0, z0: -20.4, z1: 32.4 };
+  const tier = (r, y) => {
+    const w = r.x1 - r.x0, d = r.z1 - r.z0, cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+    S.box(stoneDark, w + 0.9, 0.22, d + 0.9, cx, y, cz);
+    S.box(stoneLight, w, TIER - 0.08, d, cx, y, cz);
+    S.box(stone, w + 0.5, 0.2, d + 0.5, cx, y + TIER - 0.2, cz);
+    S.box(stoneLight, w + 0.3, 0.12, d + 0.3, cx, y + TIER - 0.3, cz);   // 갑석 밑을 한 단 깎아 모서리가 둥글게 보인다는 뜻
+  };
+  tier(LO, 0);
+  tier(UP, TIER);
   const floorY = TIER * 2;
 
-  // 하월대 앞면 z=39, 상월대 앞면 z=23 에서 바깥으로 튀어나오는 계단이라는 뜻
-  const flight = (cx, topY, edgeZ, width, baseY, steps = 6) => {
-    const rise = TIER / steps;
-    for (let k = 0; k < steps; k++) {
-      const run = (steps - k) * 0.36;
-      const m = box(width, rise * (k + 1), run, stoneLight, cx, baseY, edgeZ + run / 2);
-      root.add(m);
-    }
+  // 이수(용 머리 배수구): 하월대 옆면에 일정 간격으로 내민다는 뜻
+  const spout = (x, z, yaw) => {
+    S.frame = xf(x, 0, z, 0, yaw, 0);
+    S.box(stoneLight, 0.4, 0.34, 0.9, 0, TIER * 0.55, 0);
+    S.box(stone, 0.36, 0.22, 0.34, 0, TIER * 0.55 + 0.34, 0.42);
+    S.box(stoneDark, 0.2, 0.12, 0.1, 0, TIER * 0.55 + 0.08, 0.92);
+    S.frame = null;
   };
-  flight(0, TIER, 39, 7, 0);
-  flight(-20, TIER, 39, 3.6, 0);
-  flight(20, TIER, 39, 3.6, 0);
-  flight(0, TIER, 23, 7, TIER);
-  flight(-14, TIER, 23, 3.6, TIER);
-  flight(14, TIER, 23, 3.6, TIER);
-  // 답도: 계단 가운데 놓인 매끈한 돌판
-  root.add(box(2.6, 0.08, 2.4, stoneDark, 0, TIER + 0.001, 23.1 + 0.9));
+  for (let x = -21; x <= 21; x += 7) if (Math.abs(x) > 6) spout(x, LO.z1 + 0.5, 0);
+  for (let x = -21; x <= 21; x += 7) if (Math.abs(x) > 5) spout(x, LO.z0 - 0.5, PI);
+  for (let z = -14; z <= 28; z += 7) if (Math.abs(z - 0) > 9.5) { spout(LO.x1 + 0.5, z, PI / 2); spout(LO.x0 - 0.5, z, -PI / 2); }
 
-  // ---------- 난간 ----------
-  const balusters = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.7, 0.16), stone, 1400);
-  balusters.castShadow = balusters.receiveShadow = true;
-  let bi = 0;
-  const m4 = new THREE.Matrix4();
-  const rail = (x0, z0, x1, z1, y0) => {
+  // 계단: 한 단마다 남 1 · 북 1 · 동 2 · 서 2 곳(경복궁영건일기). 6칸, 한 칸 높이 약 0.2m 라는 뜻
+  // 양옆은 소맷돌(계단 옆 벽)이 계단처럼 따라 올라가고, 맨 아래에는 용머리가 나온다
+  const stairs = (ox, oz, yaw, width, baseY, way = false, h = TIER) => {
+    const steps = 6, rise = h / steps, run = 0.42;
+    const F = xf(ox, baseY, oz, 0, yaw, 0);
+    S.frame = F;
+    for (let k = 0; k < steps; k++) {
+      const depth = (steps - k) * run + 0.4;
+      const zc = -0.4 + depth / 2;
+      S.box(stoneLight, width, rise * (k + 1), depth, 0, 0, zc);
+      for (const s of [-1, 1]) S.box(stone, 0.46, rise * (k + 1) + 0.42, depth, s * (width / 2 + 0.1), 0, zc);
+    }
+    // 소맷돌 위를 비스듬한 돌로 덮어 계단 따라 매끈하게 내려오게 한다는 뜻 (아래는 계단식 벽이라 틈이 안 생긴다)
+    // 코너(계단 앞모서리)를 잇는 선은 맨 윗단 높이 h 에서 한 칸(rise) 더 올라간 곳을 지난다
+    const tot = steps * run, an = Math.atan2(h, tot), slope = h / tot, sn = Math.sin(an), cs = Math.cos(an);
+    const lineY = (z) => h + rise - z * slope;
+    {
+      const zt = -0.3, zb = tot + 0.2, zc = (zt + zb) / 2, ln = (zb - zt) / cs;
+      for (const s of [-1, 1]) {
+        S.frame = new THREE.Matrix4().multiplyMatrices(F, xf(s * (width / 2 + 0.1), lineY(zc) + 0.27 * cs, zc + 0.27 * sn, an, 0, 0));
+        S.box(stone, 0.5, 0.3, ln, 0, -0.15, 0);
+        S.box(stoneLight, 0.34, 0.06, ln - 0.1, 0, 0.15, 0);
+      }
+      S.frame = F;
+    }
+    for (const s of [-1, 1]) {
+      S.box(stoneDark, 0.4, 0.34, 0.5, s * (width / 2 + 0.1), 0, steps * run + 0.2);
+      S.box(stoneDark, 0.3, 0.2, 0.26, s * (width / 2 + 0.1), 0.34, steps * run + 0.28);
+    }
+    S.frame = null;
+    if (!way) return;
+    // 답도: 가운데 비스듬히 놓인 큰 돌판. 코너 선보다 살짝 위에 얹고 아래는 계단 속에 박아서 틈이 안 생긴다는 뜻
+    {
+      const zt = 0.3, zb = tot + 0.15, zc = (zt + zb) / 2, ln = (zb - zt) / cs;
+      S.frame = new THREE.Matrix4().multiplyMatrices(F, xf(0, lineY(zc) - 0.18, zc, an, 0, 0));
+      S.box(stoneDark, 2.8, 0.5, ln, 0, -0.25, 0);
+      // 봉황 양각이 있는 자리를 네모 틀 두 겹으로 표시한다는 뜻
+      for (const t of [-0.3, 0, 0.3]) {
+        S.box(stone, 1.9, 0.04, ln * 0.24, 0, 0.25, t * ln);
+        S.box(stoneLight, 1.4, 0.05, ln * 0.14, 0, 0.25, t * ln);
+      }
+      S.frame = null;
+    }
+  };
+  const ring = (r, baseY) => {
+    stairs(0, r.z1 + 0.25, 0, 7.6, baseY, true);
+    stairs(0, r.z0 - 0.25, PI, 4.4, baseY);
+    for (const zz of [-7, 7]) { stairs(r.x1 + 0.25, zz, PI / 2, 3.6, baseY); stairs(r.x0 - 0.25, zz, -PI / 2, 3.6, baseY); }
+  };
+  ring(LO, 0);
+  ring(UP, TIER);
+
+  // ---------- 난간: 하엽동자 + 지복석 + 엄지석, 법주 위에 서수상 ----------
+  const bGeo = balusterGeo(), sGeo = seosuGeo();
+  const balusters = [], seosu = [];
+  const rail = (x0, z0, x1, z1, y0, outYaw) => {
     const len = Math.hypot(x1 - x0, z1 - z0);
-    const dx = (x1 - x0) / len, dz = (z1 - z0) / len;
-    const yaw = Math.atan2(dx, dz);
-    const bar = (h, y, w) => {
-      const b = box(w, h, len, stone, (x0 + x1) / 2, y0 + y, (z0 + z1) / 2);
-      b.rotation.y = yaw;
-      root.add(b);
-    };
-    bar(0.22, 0.88, 0.3);
-    bar(0.14, 0.12, 0.24);
-    for (let s = 0.3; s < len - 0.2; s += 0.62) {
-      m4.makeTranslation(x0 + dx * s, y0 + 0.5, z0 + dz * s);
-      balusters.setMatrixAt(bi++, m4);
+    const ry = Math.atan2(x1 - x0, z1 - z0);
+    const F = xf(x0, y0, z0, 0, ry, 0);
+    S.frame = F;
+    S.box(stone, 0.36, 0.2, len + 0.3, 0, 0, len / 2);
+    S.box(stone, 0.44, 0.22, len + 0.3, 0, 0.8, len / 2);
+    S.box(stoneLight, 0.3, 0.06, len + 0.3, 0, 1.02, len / 2);
+    const n = Math.max(1, Math.round(len / 3.9));
+    for (let k = 0; k <= n; k++) {
+      const s = (k * len) / n;
+      S.box(stone, 0.54, 0.24, 0.54, 0, 0, s);
+      S.box(stone, 0.4, 1.0, 0.4, 0, 0.24, s);
+      S.box(stoneLight, 0.52, 0.12, 0.52, 0, 1.22, s);
+      S.box(stoneLight, 0.34, 0.1, 0.34, 0, 1.34, s);
+      seosu.push(new THREE.Matrix4().multiplyMatrices(F, xf(0, 1.44, s, 0, outYaw - ry, 0, 1.55)));
+      if (k < n) {
+        const seg = len / n, m = Math.max(1, Math.floor((seg - 0.5) / 0.5));
+        for (let j = 0; j < m; j++) balusters.push(new THREE.Matrix4().multiplyMatrices(F, xf(0, 0.18, s + ((j + 0.5) * seg) / m)));
+      }
     }
-    // 끝마다 동자기둥과 서수 대신 작은 돌 머리
-    for (const [px, pz] of [[x0, z0], [x1, z1]]) {
-      root.add(box(0.42, 1.25, 0.42, stone, px, y0, pz));
-      root.add(box(0.3, 0.3, 0.3, stoneDark, px, y0 + 1.25, pz));
-    }
+    S.frame = null;
   };
-  const doRail = (hw, z0, z1, y0, gaps) => {
-    // 앞면은 계단 틈을 비워 두고, 옆·뒷면은 통으로 놓는다는 뜻
-    rail(-hw, z0, -hw, z1, y0);
-    rail(hw, z0, hw, z1, y0);
-    rail(-hw, z0, hw, z0, y0);
-    let x = -hw;
-    for (const [g0, g1] of gaps) { if (g0 > x) rail(x, z1, g0, z1, y0); x = g1; }
-    if (x < hw) rail(x, z1, hw, z1, y0);
+  // 한 변을 계단 자리만 비우고 이어서 놓는다는 뜻. gaps 는 변을 따라 [시작, 끝] 목록
+  const side = (a0, a1, gaps, put) => {
+    let x = a0;
+    for (const [g0, g1] of gaps) { if (g0 > x) put(x, g0); x = g1; }
+    if (x < a1) put(x, a1);
   };
-  doRail(33, -17, 39, TIER, [[-22, -18], [-3.8, 3.8], [18, 22]]);
-  // 위 단은 아래 단 난간 위에 한 단 더 올린다는 뜻
-  doRail(27, -17, 23, TIER * 2, [[-16, -12], [-3.8, 3.8], [12, 16]]);
-  balusters.count = bi;
-  balusters.instanceMatrix.needsUpdate = true;
-  root.add(balusters);
+  const doRail = (r, y0, gapS, gapN, gapEW) => {
+    const x0 = r.x0 + 0.2, x1 = r.x1 - 0.2, z0 = r.z0 + 0.2, z1 = r.z1 - 0.2;
+    side(x0, x1, gapS, (a, b) => rail(a, z1, b, z1, y0, 0));
+    side(x0, x1, gapN, (a, b) => rail(a, z0, b, z0, y0, PI));
+    side(z0, z1, gapEW, (a, b) => { rail(x1, a, x1, b, y0, PI / 2); rail(x0, a, x0, b, y0, -PI / 2); });
+  };
+  doRail(LO, TIER, [[-4.25, 4.25]], [[-2.85, 2.85]], [[-9.25, -4.75], [4.75, 9.25]]);
+  doRail(UP, floorY, [[-4.25, 4.25]], [[-2.85, 2.85]], [[-9.25, -4.75], [4.75, 9.25]]);
+  root.add(instanced(bGeo, stone, balusters));
+  root.add(instanced(sGeo, stoneLight, seosu));
 
   // ---------- 본당 ----------
-  const hall = buildTwoStory({ ...HALL, floorY, textures, red, band, lattice, rafters, roofTile, dark, stone, stoneDark, open: true });
-  root.add(hall);
+  const hall = buildHall({ M, seed: 3, lower: HALL_LOWER, upper: HALL_UPPER });
+  hall.group.position.y = floorY;
+  root.add(hall.group);
+
+  // ---------- 월대 위 소품: 드므(큰 청동 항아리) · 향로 ----------
+  const bronze = tintPaint(0x4b3f29, 0.5, 0.4);
+  const deume = [], hyangro = [];
+  const pedestal = (x, y, z, w) => { S.box(stoneDark, w, 0.5, w, x, y, z); S.box(stone, w + 0.5, 0.18, w + 0.5, x, y, z); };
+  for (const s of [-1, 1]) {
+    pedestal(s * 15.5, floorY, 19.5, 1.7);
+    deume.push(xf(s * 15.5, floorY + 0.2, 19.5, 0, 0, 0, 1.05));
+    pedestal(s * 9.0, floorY, 20.2, 1.9);
+    hyangro.push(xf(s * 9.0, floorY + 0.2, 20.2, 0, rng.range(0, 6), 0, 1.15));
+    pedestal(s * 12.5, TIER, 28.0, 1.9);
+    hyangro.push(xf(s * 12.5, TIER + 0.2, 28.0, 0, rng.range(0, 6), 0, 1.15));
+    pedestal(s * 20.5, TIER, 28.5, 1.7);
+    deume.push(xf(s * 20.5, TIER + 0.2, 28.5, 0, 0, 0, 1.05));
+  }
+  root.add(instanced(deumeGeo(), bronze, deume));
+  root.add(instanced(hyangroGeo(), bronze, hyangro));
 
   // ---------- 어도와 품계석 ----------
-  root.add(box(6.4, 0.16, 62, stoneLight, 0, 0, 40));
-  const rank = new Rng(7);
+  // 어도는 가운데 줄이 한 뼘 높고 양옆이 낮은 세 줄 길이라는 뜻
+  S.box(stoneLight, 3.4, 0.22, 61, 0, 0, 65.5);
+  S.box(stone, 1.7, 0.13, 61, -2.55, 0, 65.5);
+  S.box(stone, 1.7, 0.13, 61, 2.55, 0, 65.5);
+  const rank = [], tabs = [];
+  const tabGeo = new THREE.BoxGeometry(0.26, 0.36, 0.03);
   for (let i = 0; i < 12; i++) {
-    for (const side of [-1, 1]) {
-      const z = 49 + i * 4;
-      const s = box(0.55, 1.15 + rank.range(-0.05, 0.05), 0.55, stoneDark, side * 10, 0, z);
-      root.add(s);
-      root.add(box(0.44, 0.24, 0.44, stoneDark, side * 10, 1.1, z));
+    for (const sd of [-1, 1]) {
+      const z = 42 + i * 4.1 + rng.range(-0.04, 0.04);
+      const yaw = sd > 0 ? -PI / 2 : PI / 2;
+      const sc = 1 + rng.range(-0.03, 0.03);
+      rank.push(xf(sd * 8.5, 0, z, 0, yaw + rng.range(-0.02, 0.02), 0, sc));
+      tabs.push(xf(sd * 8.5 - sd * 0.15, 0.7 * sc, z, 0, yaw, 0));
     }
   }
+  const marble = marbleStone(textures);
+  root.add(instanced(pumgyeGeo(), marble, rank.slice(1)));
+  root.add(instanced(pumgyeGeo(), marbleStone(textures, { base: 0xd8cba0 }), rank.slice(0, 1)));
+  root.add(instanced(tabGeo, M.tint, tabs, { colors: tabs.map(() => new THREE.Color(0x2b2824)), cast: false }));
+  // 조정 박석 사이 배수 홈: 가늘고 어두운 줄을 몇 가닥 긋는다는 뜻
+  const drain = new Batch();
+  for (let k = 0; k < 6; k++) {
+    const z = 40 + k * 9.3;
+    drain.box(M.vcol, 44, 0.02, 0.12, -34, 0.0, z, { color: 0x55504a });
+    drain.box(M.vcol, 44, 0.02, 0.12, 34, 0.0, z + 1.2, { color: 0x55504a });
+  }
+  for (const x of [-12.5, -22, -42, 12.5, 22, 42]) drain.box(M.vcol, 0.12, 0.02, 52, x, 0.0, 66, { color: 0x55504a });
+  drain.flush(root, { cast: false });
 
-  // ---------- 행각 ----------
-  const corridor = (cx, z0, z1) => {
-    const len = z1 - z0;
-    const g = new THREE.Group();
-    g.add(box(8, 0.9, len, stone, 0, 0, 0));
-    g.add(box(0.5, 4.3, len, plaster, cx > 0 ? -2.6 : 2.6, 0.9, 0));
-    const cols = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.22, 4.3, 10), red, Math.ceil(len / 4.2) + 1);
-    cols.castShadow = true;
-    for (let i = 0; i < cols.count; i++) {
-      m4.makeTranslation(cx > 0 ? 2.2 : -2.2, 0.9 + 2.15, -len / 2 + i * 4.2);
-      cols.setMatrixAt(i, m4);
-    }
-    g.add(cols);
-    g.add(box(0.6, 0.8, len, band, cx > 0 ? 2.2 : -2.2, 5.0, 0));
-    // 용마루가 x 방향으로 나오는 지붕을 만든 뒤 90도 돌려서 긴 방향을 z 에 맞춘다는 뜻
-    const roof = roofGeometry({ hx: len / 2 + 1.2, hz: 5.4, rise: 2.2, gx: 1, curve: 1.2, lift: 0.5, nx: 60, nz: 24 });
-    const rg = new THREE.Group();
-    rg.add(mesh(roof.top, roofTile), mesh(roof.under, rafters, { cast: false }), mesh(roof.rim, roofTile));
-    rg.rotation.y = Math.PI / 2;
-    rg.position.y = 5.8;
-    g.add(rg);
-    g.position.set(cx, 0, (z0 + z1) / 2);
-    return g;
+  // ---------- 행각: 긴 한 칸 건물을 눕혀서 조정 양옆에 둔다는 뜻 ----------
+  const corridor = (cx, z0, z1, yaw) => {
+    const bays = Math.round((z1 - z0) / 4.2);
+    const cor = buildHall({
+      M, seed: 5,
+      lower: { nx: bays, bay: (z1 - z0) / bays, nz: 2, bayZ: 3.4, colH: 3.7, ovh: 2.8, rise: 2.6, tiers: 2, doors: 'void', plasterBack: true, open: Array.from({ length: bays }, (_, i) => i), lift: 0.5, swell: 0.4, pad: true },
+    });
+    cor.group.rotation.y = yaw;
+    cor.group.position.set(cx, 0.9, (z0 + z1) / 2);
+    S.box(stone, 9.4, 0.9, z1 - z0 + 2.4, cx, 0, (z0 + z1) / 2);
+    root.add(cor.group);
   };
-  // 동서 행각. 폭이 좁은 쪽이 x 가 되도록 지붕을 만든 거라 길이는 z 방향이라는 뜻
-  root.add(corridor(-60, -12, 98), corridor(60, -12, 98));
+  corridor(-60, -12, 98, PI / 2);
+  corridor(60, -12, 98, -PI / 2);
 
-  // 근정문
-  const gate = buildTwoStory({ bay: 5.2, bayZ: 3.6, nx: 3, nz: 2, h1: 5.0, floorY: 0.8, textures, red, band, lattice, rafters, roofTile, dark, stone, stoneDark, open: true, single: true });
-  gate.position.set(0, 0, 103);
-  gate.rotation.y = 0;
-  root.add(box(30, 0.8, 14, stoneLight, 0, 0, 103));
-  root.add(gate);
-  // 문 양옆으로 이어지는 낮은 담
-  root.add(box(36, 4.2, 1.2, plaster, -33, 0, 103), box(36, 4.2, 1.2, plaster, 33, 0, 103));
+  // ---------- 근정문 ----------
+  const gate = buildHall({
+    M, seed: 8,
+    lower: { bays: [5.2, 6.4, 5.2], baysZ: [3.6, 3.6], colH: 4.0, ovh: 4.0, rise: 2.6, run: 4.5, tiers: 3, doors: 'void', open: [1], openBoth: true, lift: 0.7, swell: 0.6, kx: 1.2 },
+    upper: { bays: [4.4, 5.8, 4.4], baysZ: [3.2, 3.2], colH: 3.4, ovh: 4.0, rise: 4.0, scale: 0.7, tiers: 3, pad: false, lift: 0.8, swell: 0.6, kx: 1.3 },
+  });
+  gate.group.position.set(0, 0.8, 103);
+  S.box(stoneLight, 30, 0.8, 14, 0, 0, 103);
+  S.box(stone, 31, 0.2, 15, 0, 0.6, 103);
+  stairs(0, 96.4, PI, 9, 0, false, 0.8);
+  root.add(gate.group);
+  // 문 양옆으로 이어지는 낮은 담. 위에 기와 모자를 씌운다는 뜻
+  const wallB = new Batch();
+  const wall = (cx) => {
+    S.box(stoneDark, 41, 0.7, 1.9, cx, 0, 103);
+    wallB.box(M.plaster, 40, 3.6, 1.1, cx, 0.6, 103);
+    S.box(stoneDark, 40, 0.18, 1.5, cx, 4.1, 103);
+  };
+  wall(-36); wall(36);
+  wallB.flush(root);
+  const capB = new Batch();
+  for (const cx of [-36, 36]) {
+    capB.box(M.vcol, 41, 0.3, 2.5, cx, 4.3, 103, { color: 0x3a3d42 });
+    capB.box(M.vcol, 41, 0.3, 1.5, cx, 4.55, 103, { color: 0x45484d });
+    capB.box(M.vcol, 41, 0.22, 0.7, cx, 4.8, 103, { color: 0x575a5e });
+  }
+  capB.flush(root);
+
+  S.flush(root);
 
   // ---------- 배경 산 (북악산, 인왕산) ----------
-  root.add(mountain({ x: 0, z: -1250, w: 3400, d: 1500, h: 360, seed: 3, textures }));
-  root.add(mountain({ x: -1250, z: -150, w: 1500, d: 2600, h: 240, seed: 9, textures, rock: true }));
-  root.add(mountain({ x: 1700, z: -300, w: 1500, d: 2400, h: 120, seed: 14, textures }));
+  // 산·숲·나무·근경 소품은 scenery.js 에서 한꺼번에 짓는다는 뜻
+  root.add(buildScenery({ textures, M }));
 
   const focus = {
     center: new THREE.Vector3(0, 11, 0),
@@ -168,108 +286,18 @@ export function build({ textures }) {
     clearance: 0.9,
     // 카메라가 월대 위로 올라섰을 때 파고들지 않게 땅 높이를 알려 준다는 뜻
     groundAt: (x, z) => {
-      if (Math.abs(x) < 27 && z > -17 && z < 23) return TIER * 2;
-      if (Math.abs(x) < 33 && z > -17 && z < 39) return TIER;
+      if (x > UP.x0 - 0.3 && x < UP.x1 + 0.3 && z > UP.z0 - 0.3 && z < UP.z1 + 0.3) return floorY;
+      if (x > LO.x0 - 0.3 && x < LO.x1 + 0.3 && z > LO.z0 - 0.3 && z < LO.z1 + 0.3) return TIER;
       return 0;
     },
     // 걸어 들어가는 장면: 근정문에서 월대 앞까지 어도를 따라간다는 뜻
     walk: { from: new THREE.Vector3(0, 1.65, 84), to: new THREE.Vector3(0, 1.65, 46), look: new THREE.Vector3(0, 8.5, 0) },
     // 가까이 보는 장면: 공포·처마·난간 같은 디테일 자리라는 뜻
     details: [
-      { pos: new THREE.Vector3(7.5, 5.2, 33), look: new THREE.Vector3(2, 8.6, 12) },
-      { pos: new THREE.Vector3(-22, 3.4, 33), look: new THREE.Vector3(-30, 3.8, 26) },
-      { pos: new THREE.Vector3(30, 6.4, 40), look: new THREE.Vector3(14, 12.6, 12) },
+      { pos: new THREE.Vector3(8, 4.2, 20), look: new THREE.Vector3(0, 10.2, 9) },
+      { pos: new THREE.Vector3(-17.5, 3.0, 26.5), look: new THREE.Vector3(-25, 3.2, 32.2) },
+      { pos: new THREE.Vector3(31, 5.6, 40.5), look: new THREE.Vector3(17, 10.5, 14) },
     ],
   };
   return { root, focus };
-}
-
-/** 정면 nx칸 측면 nz칸 건물. single 이면 1층 지붕만, 아니면 중층 지붕이라는 뜻 */
-function buildTwoStory({ bay, bayZ, nx, nz, h1, floorY, textures, red, band, lattice, rafters, roofTile, dark, stone, stoneDark, open, single = false }) {
-  const g = new THREE.Group();
-  g.position.y = floorY;
-  const hw = (bay * nx) / 2, hd = (bayZ * nz) / 2;
-
-  // 건물 안쪽은 어둡게 막아 둔다는 뜻
-  g.add(box(hw * 2 - 0.6, h1, hd * 2 - 0.6, dark, 0, 0, 0));
-
-  // 기둥과 초석
-  const colGeo = new THREE.CylinderGeometry(0.34, 0.38, h1, 14);
-  const pad = new THREE.CylinderGeometry(0.62, 0.7, 0.35, 14);
-  for (let i = 0; i <= nx; i++) {
-    for (let j = 0; j <= nz; j++) {
-      if (i > 0 && i < nx && j > 0 && j < nz) continue;
-      const x = -hw + i * bay, z = -hd + j * bayZ;
-      const c = mesh(colGeo, red); c.position.set(x, 0.35 + h1 / 2, z); g.add(c);
-      const p = mesh(pad, stoneDark); p.position.set(x, 0.17, z); g.add(p);
-    }
-  }
-  // 정면 창호: 가운데 칸은 열어 둔다는 뜻
-  const wallH = h1 - 1.0;
-  for (let i = 0; i < nx; i++) {
-    const x = -hw + (i + 0.5) * bay;
-    const mid = open && i === Math.floor(nx / 2);
-    if (!mid) g.add(box(bay - 0.8, wallH, 0.22, lattice, x, 0.6, hd - 0.35));
-    else g.add(box(bay - 0.8, wallH, 0.2, dark, x, 0.6, hd - 0.9));
-    g.add(box(bay - 0.5, 0.55, 0.3, red, x, 0.35, hd - 0.3));          // 하방
-    g.add(box(bay - 0.4, 0.28, 0.34, red, x, h1 - 0.3, hd - 0.3));     // 창방
-  }
-  for (const s of [-1, 1]) {
-    for (let j = 0; j < nz; j++) g.add(box(0.22, wallH, bayZ - 0.8, lattice, s * (hw - 0.35), 0.6, -hd + (j + 0.5) * bayZ));
-  }
-  g.add(box(hw * 2 - 0.5, wallH, 0.22, red, 0, 0.6, -(hd - 0.35)));   // 뒷벽은 한 번만 세운다는 뜻
-
-  // 다포 띠
-  const bandH = 1.7;
-  g.add(box(hw * 2 + 1.0, bandH, hd * 2 + 1.0, band, 0, h1 + 0.35, 0));
-
-  // 아래 지붕
-  const y1 = h1 + 0.35 + bandH;
-  const over = 4.4;
-  const lowerRoof = roofGeometry({ hx: hw + over, hz: hd + over, rise: single ? 5.2 : 4.4, gx: single ? 1.5 : 1.9, lift: 1.4 });
-  const lr = new THREE.Group();
-  lr.add(mesh(lowerRoof.top, roofTile), mesh(lowerRoof.under, rafters, { cast: false }), mesh(lowerRoof.rim, roofTile));
-  lr.position.y = y1 + 0.5;
-  g.add(lr);
-  if (single) { ridgeOrnament(g, lr.position.y + (single ? 5.2 : 4.4) + 0.2, hw + over, hd + over, 1.5, roofTile, stoneDark); return g; }
-
-  // 위층 몸체
-  const bh = 4.3;
-  const bx = hw * 0.72, bz = hd * 0.62;
-  const by = y1 + 0.5 + 2.4;
-  g.add(box(bx * 2, bh, bz * 2, dark, 0, by, 0));
-  const upLat = [[0, bz], [0, -bz]];
-  for (const [, z] of upLat) {
-    for (let i = 0; i < 5; i++) {
-      const x = -bx + ((i + 0.5) * bx * 2) / 5;
-      g.add(box((bx * 2) / 5 - 0.6, bh - 1.0, 0.2, lattice, x, by + 0.4, z + (z > 0 ? 0.05 : -0.05)));
-    }
-  }
-  for (const s of [-1, 1]) g.add(box(0.2, bh - 1.0, bz * 2 - 1, lattice, s * bx, by + 0.4, 0));
-  const upCols = new THREE.CylinderGeometry(0.28, 0.3, bh, 12);
-  for (let i = 0; i <= 5; i++) {
-    for (const z of [-bz, bz]) { const c = mesh(upCols, red); c.position.set(-bx + (i * bx * 2) / 5, by + bh / 2, z); g.add(c); }
-  }
-  for (const s of [-1, 1]) { const c = mesh(upCols, red); c.position.set(s * bx, by + bh / 2, 0); g.add(c); }
-  g.add(box(bx * 2 + 1.0, 1.5, bz * 2 + 1.0, band, 0, by + bh, 0));
-
-  // 위 지붕
-  const y2 = by + bh + 1.5 + 0.5;
-  const upperRoof = roofGeometry({ hx: bx + 5.2, hz: bz + 5.0, rise: 7.2, gx: 2.0, lift: 1.6 });
-  const ur = new THREE.Group();
-  ur.add(mesh(upperRoof.top, roofTile), mesh(upperRoof.under, rafters, { cast: false }), mesh(upperRoof.rim, roofTile));
-  ur.position.y = y2;
-  g.add(ur);
-  ridgeOrnament(g, y2 + 7.2 + 0.15, bx + 5.2, bz + 5.0, 2.0, roofTile, stoneDark);
-  return g;
-}
-
-/** 용마루와 양끝 취두라는 뜻 */
-function ridgeOrnament(g, y, hx, hz, gx, mat, accent) {
-  const half = Math.max(1, hx - hz / gx);
-  g.add(box(half * 2 + 0.4, 0.55, 0.9, mat, 0, y, 0));
-  for (const s of [-1, 1]) {
-    const w = box(0.9, 1.6, 1.1, accent, s * (half + 0.1), y, 0);
-    g.add(w);
-  }
 }

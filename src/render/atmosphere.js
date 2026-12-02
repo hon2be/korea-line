@@ -11,6 +11,7 @@ import { g } from './globals.js';
 import { SUN_AZIMUTH } from '../config.js';
 import { deg } from '../core/math.js';
 import { createFarRidges } from './ridges.js';
+import { hazeLink } from './haze-link.js';
 
 export function createAtmosphere({ renderer, scene, textures }) {
   const u = {
@@ -48,6 +49,9 @@ export function createAtmosphere({ renderer, scene, textures }) {
     base.addAssign(u.glow.mul(pow(mu, 7).mul(0.2).add(pow(mu, 48).mul(0.45))).mul(u.glowStrength));
     return base;
   });
+
+  hazeLink.hazeColor = hazeColor;
+  hazeLink.uniforms = u;
 
   /** Optical depth of the valley mist integrated analytically along the view ray. */
   const valleyDepth = Fn(([ro, rd, dist]) => {

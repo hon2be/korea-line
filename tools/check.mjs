@@ -114,7 +114,7 @@ for (const f of flatFiles) flatPaint += (read(f).match(/\bpaint\(/g) || []).leng
 
 const boxFiles = ['src/stages/geunjeongjeon.js', 'src/stages/parts.js', 'src/stages/roof.js'].filter((f) => existsSync(join(ROOT, f)));
 let plainBoxes = 0;
-for (const f of boxFiles) plainBoxes += (read(f).match(/(?<![A-Za-z_.])box\(|new THREE\.BoxGeometry\(/g) || []).length;
+for (const f of boxFiles) plainBoxes += (read(f).match(/(?<![A-Za-z_])(?:[A-Za-z_]+\.)?box\(|new THREE\.BoxGeometry\(/g) || []).length;
 
 // 굴곡 처리를 가진 재질 개수 (R23): 노멀·범프·정점 변위 중 하나라도 쓰는 핵심 재질 함수 수라는 뜻
 const RELIEF_FNS = ['stoneMaterial', 'tileMaterial', 'dancheongBand', 'latticePanel', 'rafterUnderside', 'woodColumn', 'woodBeam', 'dancheongMoro', 'changhoPanel', 'marbleStone'];

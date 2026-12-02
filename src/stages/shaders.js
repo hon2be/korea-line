@@ -104,6 +104,9 @@ export function woodPaintNode(across, along, off, hex) {
  * 높이는 밀리미터~센티미터 단위로 작게 줘야 한다
  */
 export function bumpNormal(h, scale = 1) {
+  // 멀리서는 요철을 끄고 평평한 법선으로 돌아간다. 가는 기둥이 반짝이며 하얗게 날아가는 걸 막는다는 뜻
+  const fade = float(1).sub(smoothstep(25, 90, positionView.z.negate()));
+  h = h.mul(fade);
   const sx = dFdx(positionView), sy = dFdy(positionView);
   const r1 = cross(sy, normalView), r2 = cross(normalView, sx);
   const det = dot(sx, r1).mul(faceDirection);

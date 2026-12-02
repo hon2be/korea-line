@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { pass, uniform, vec4, float, luminance, smoothstep, mix, min, max } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 
 // Above this many pixels the ratio is trimmed (never below 1) to hold 60 fps on an RTX 4060.
 const PIXEL_BUDGET = 2560 * 1440;
@@ -41,11 +42,20 @@ export function createPipeline({ renderer, scene, camera }) {
     const keep = min(float(1), cap.div(max(v, 1e-4)));
     return mix(vec4(0), vec4(input.rgb.mul(keep), input.a), smoothstep(threshold, threshold.add(smoothWidth), v));
   };
-  pipeline.outputNode = color.add(glow);
+  // 아주 약한 피사계 심도: 먼 산만 살짝 풀려 원근이 읽히게 한다는 뜻. 주소에 ?dof=0 을 주면 끈다
+  const focus = uniform(70);
+  const wantDof = new URLSearchParams(location.search).get('dof') !== '0';
+  let sharp = color;
+  if (wantDof) {
+    try { sharp = dof(color, scenePass.getViewZNode(), focus, 2600, 1.1); } catch (e) { console.warn('피사계 심도를 켜지 못해 건너뜀', e); }
+  }
+  pipeline.outputNode = sharp.add(glow);
   return {
     pipeline,
     scenePass,
     bloom: glow,
+    /** 초점 거리(m). 기본 70m 라는 뜻 (선택 인자, 안 쓰면 그대로) */
+    setFocus: (meters) => { focus.value = meters; },
     /**
      * An eye wide open in the dark of a tunnel: the daylight beyond the mouth is then a real, overwhelming
      * light source, so it spills over the arch and lifts the blacks around it. `open` 0..1 follows that eye;
