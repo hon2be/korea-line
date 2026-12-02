@@ -1,8 +1,7 @@
 // 근정전 북쪽: 북측 행랑과 사정문, 그 뒤 사정전. 중경 뒤로 지붕선을 한 겹 더 보태는 자리라는 뜻.
 // 확인된 것: 근정전은 사방이 행랑이고 북·남 행랑에 문이 있다, 사정문을 지나면 사정전(정면 5칸 측면 3칸 겹처마 팔작 단층, 장대석 3벌대 기단).
-// 추정인 것: 행랑 선(z=-30)과 사정전 자리(z=-70)와 칸 치수. 지붕 전담이 roof.js 를 내놓으면 buildHall 호출만 바꾸면 된다
+// 추정인 것: 행랑 선(z=-30)과 사정전 자리(z=-76)와 칸 치수. 지붕 전담이 roof.js 를 내놓으면 simpleHall 하나만 바꾸면 된다
 import * as THREE from 'three/webgpu';
-import { buildHall } from './parts.js';
 import { roofGeometry } from './kit.js';
 
 /** 모서리를 살짝 깎은 돌판. 평평한 상자 대신 베벨이 있는 단이라는 뜻 */
@@ -82,14 +81,11 @@ export function northBuildings({ M }) {
   g.add(court);
   g.add(slab(4.4, 30, 0.2, M.stoneLight, 0, 0, -50));
 
-  // 사정전: 장대석 3벌대 기단 위의 단층 건물 (칸 치수는 추정)
-  const hall = buildHall({
-    M, seed: 12,
-    lower: { bays: [4.0, 4.6, 5.0, 4.6, 4.0], baysZ: [3.6, 3.8, 3.6], colH: 4.4, ovh: 4.4, rise: 3.4, run: 4.4, tiers: 3, doors: 'paper', open: [0, 2, 4], lift: 0.7, swell: 0.6, kx: 1.2 },
-  });
+  // 사정전: 장대석 3벌대 기단 위의 단층 건물 (칸 치수는 추정). 멀어서 간략 건물로 짓는다는 뜻
+  const hall = simpleHall({ M, len: 22.2, depth: 10.8, colH: 4.4, rise: 3.6, ovh: 4.4, bays: 5 });
   const HZ = -76;
   g.add(slab(31, 20, 0.45, M.stoneLight, 0, 0, HZ), slab(29.4, 18.4, 0.45, M.stoneLight, 0, 0.45, HZ), slab(27.8, 16.8, 0.45, M.stoneLight, 0, 0.9, HZ));
-  hall.group.position.set(0, 1.35, HZ);
-  g.add(hall.group);
+  hall.position.set(0, 1.35, HZ);
+  g.add(hall);
   return g;
 }

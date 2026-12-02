@@ -158,3 +158,44 @@ export function frameFromUpFwd(up, fwd, X = new THREE.Vector3(), Y = new THREE.V
   X.crossVectors(Y, Z).normalize();
   return { X, Y, Z };
 }
+
+/**
+ * 인스턴스 목록을 격자 칸(chunk 미터)으로 묶어 칸마다 LOD 를 만든다는 뜻.
+ * items: { mat(Float32Array 16), col([r,g,b]), x, y, z } 목록, levels: [{ geo, dist }] (dist 부터 그 지오메트리, 끝에서 hideAt 이면 숨김)
+ * 한 칸의 모든 단계가 같은 행렬·색 버퍼를 같이 쓴다는 뜻
+ */
+export function chunkedLod(items, levels, material, { chunk = 12, hideAt = null, cast = false, receive = true } = {}) {
+  const group = new THREE.Group();
+  const cells = new Map();
+  for (const it of items) {
+    const key = `${Math.floor(it.x / chunk)}|${Math.floor(it.z / chunk)}|${Math.floor(it.y / (chunk * 1.5))}`;
+    let c = cells.get(key);
+    if (!c) { c = { list: [], sum: new THREE.Vector3() }; cells.set(key, c); }
+    c.list.push(it); c.sum.x += it.x; c.sum.y += it.y; c.sum.z += it.z;
+  }
+  for (const c of cells.values()) {
+    const n = c.list.length;
+    const cx = c.sum.x / n, cy = c.sum.y / n, cz = c.sum.z / n;
+    const mats = new Float32Array(n * 16), cols = new Float32Array(n * 3);
+    c.list.forEach((it, i) => {
+      mats.set(it.mat, i * 16);
+      mats[i * 16 + 12] -= cx; mats[i * 16 + 13] -= cy; mats[i * 16 + 14] -= cz;
+      cols[i * 3] = it.col[0]; cols[i * 3 + 1] = it.col[1]; cols[i * 3 + 2] = it.col[2];
+    });
+    const mk = (geo) => {
+      const im = new THREE.InstancedMesh(geo, material, n);
+      im.instanceMatrix = new THREE.InstancedBufferAttribute(mats, 16);
+      im.instanceColor = new THREE.InstancedBufferAttribute(cols, 3);
+      im.count = n; im.castShadow = cast; im.receiveShadow = receive;
+      return im;
+    };
+    const lod = new THREE.LOD();
+    lod.position.set(cx, cy, cz);
+    levels.forEach((l, i) => lod.addLevel(mk(l.geo), l.dist, i ? 5 : 0));
+    if (hideAt != null) lod.addLevel(new THREE.Object3D(), hideAt, 8);
+    group.add(lod);
+  }
+  group.userData.cells = cells.size;
+  group.userData.count = items.length;
+  return group;
+}

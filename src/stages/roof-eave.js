@@ -1,7 +1,7 @@
 // 처마 밑 부재. 서까래(둥근 단면)·선자서까래(모서리 부채꼴)·부연(네모 단면)·추녀·사래·평고대라는 뜻
 // 서까래는 곡면 아래로 일정한 깊이를 두고 따라가고, 끝에 단청 마구리 원판이 붙는다
 import * as THREE from 'three/webgpu';
-import { Mesh3, rrect, sweep, rgb, hash2, setBasis, clamp } from './roof-util.js';
+import { Mesh3, rrect, sweep, rgb, hash2, setBasis, chunkedLod } from './roof-util.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -11,65 +11,59 @@ const R_RAF = 0.095;   // 서까래 반지름
 const B_W = 0.14;      // 부연 한 변
 const TIP_IN = 0.62;   // 서까래 끝이 처마선에서 안쪽으로 물러선 거리(그만큼 부연이 더 나온다는 뜻)
 
-/** 서까래 한 줄: 길이 1(z -0.5~0.5), 뿌리 쪽이 어둡고 끝이 밝다는 뜻 */
-function rafterGeo() {
+/** 서까래 한 줄: 길이 1(z -0.5~0.5), 뿌리 쪽이 어둡고 끝이 밝다는 뜻. simple 이면 멀리서 보는 네모 막대 */
+function rafterGeo(simple = false) {
   const m = new Mesh3();
-  const n = 8;
+  const n = simple ? 4 : 8;
   const white = [1, 1, 1];
   const rings = [];
-  for (const [z, k] of [[-0.5, 0.35], [-0.2, 0.7], [0.5, 1]]) {
+  for (const [z, k] of [[-0.5, 0.35], [0.5, 1]]) {
     const ring = [];
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
+      const a = (i / n) * Math.PI * 2 + (simple ? Math.PI / 4 : 0);
       ring.push(m.v(Math.cos(a) * R_RAF, Math.sin(a) * R_RAF, z, white, k * (0.75 + 0.25 * (0.5 + 0.5 * Math.sin(a)))));
     }
     rings.push(ring);
   }
-  for (let r = 0; r < 2; r++) for (let i = 0; i < n; i++) {
+  for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    m.tri(rings[r][i], rings[r + 1][i], rings[r][j]);
-    m.tri(rings[r][j], rings[r + 1][i], rings[r + 1][j]);
+    m.tri(rings[0][i], rings[1][i], rings[0][j]);
+    m.tri(rings[0][j], rings[1][i], rings[1][j]);
   }
   return m.toGeometry();
 }
 
 /** 서까래 끝 마구리: 붉은 원판 안에 연꽃 꽃잎이 도드라진 모양이라는 뜻. +z 가 바깥 */
-function maguriGeo() {
+function maguriGeo(simple = false) {
   const m = new Mesh3();
-  const disc = (r, z, c, n = 12) => {
+  const disc = (r, z, c, n = 10) => {
     const ctr = m.v(0, 0, z, c);
     const ids = [];
     for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; ids.push(m.v(Math.cos(a) * r, Math.sin(a) * r, z, c)); }
     for (let i = 0; i < n; i++) m.tri(ctr, ids[i], ids[(i + 1) % n]);
   };
-  const wall = (r, z0, z1, c, n = 12) => {
-    const A = [], B = [];
-    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; A.push(m.v(Math.cos(a) * r, Math.sin(a) * r, z0, c, 0.6)); B.push(m.v(Math.cos(a) * r, Math.sin(a) * r, z1, c)); }
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; m.tri(A[i], A[j], B[i]); m.tri(A[j], B[j], B[i]); }
-  };
   const red = rgb(0x9a3a26), pale = rgb(0xdcc3a0), mid = rgb(0xb8532f), dk = rgb(0x6c261a);
-  wall(R_RAF + 0.004, 0, 0.012, dk);
+  if (simple) { disc(R_RAF + 0.004, 0.012, red, 6); return m.toGeometry(); }
   disc(R_RAF + 0.004, 0.012, red);
-  wall(0.066, 0.012, 0.02, pale);
   disc(0.066, 0.02, pale);
   // 꽃잎 여섯 장: 붉은 꽃잎이 흰 바탕 위로 솟는다
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2, cx = Math.cos(a) * 0.036, cy = Math.sin(a) * 0.036;
     const c = m.v(cx, cy, 0.03, mid);
     const ids = [];
-    for (let j = 0; j < 6; j++) { const b = (j / 6) * Math.PI * 2; ids.push(m.v(cx + Math.cos(b) * 0.019, cy + Math.sin(b) * 0.019, 0.02, mid)); }
-    for (let j = 0; j < 6; j++) m.tri(c, ids[j], ids[(j + 1) % 6]);
+    for (let j = 0; j < 4; j++) { const b = (j / 4) * Math.PI * 2; ids.push(m.v(cx + Math.cos(b) * 0.019, cy + Math.sin(b) * 0.019, 0.02, mid)); }
+    for (let j = 0; j < 4; j++) m.tri(c, ids[j], ids[(j + 1) % 4]);
   }
-  disc(0.018, 0.026, dk, 8);
+  disc(0.018, 0.026, dk, 6);
   return m.toGeometry();
 }
 
 /** 부연: 네모 단면의 짧은 막대. 길이 1, 뿌리 쪽이 어둡다는 뜻 */
-function buyeonGeo() {
+function buyeonGeo(simple = false) {
   const m = new Mesh3();
-  const prof = rrect(0, -B_W / 2, B_W, B_W, 0.018, 2);
-  const path = [V(0, 0, -0.5), V(0, 0, -0.1), V(0, 0, 0.5)];
-  sweep(m, path, prof, (i) => { const k = [0.4, 0.75, 1][i]; return [0.2 * k + 0.05, 0.42 * k + 0.05, 0.36 * k + 0.05]; }, { caps: false });
+  const prof = simple ? rrect(0, -B_W / 2, B_W, B_W, 0.0, 1) : rrect(0, -B_W / 2, B_W, B_W, 0.018, 1);
+  const path = [V(0, 0, -0.5), V(0, 0, 0.5)];
+  sweep(m, path, prof, (i) => { const k = [0.4, 1][i]; return [0.035 * k + 0.01, 0.13 * k + 0.02, 0.1 * k + 0.015]; }, { caps: false });
   return m.toGeometry();
 }
 
@@ -117,21 +111,20 @@ function beamMat(arr, i, a, b, ext = 0, sx = 1, sy = 1, up = UPW) {
 export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
   const group = new THREE.Group();
   group.name = 'eave';
-  const raf = [], rafC = [], mag = [], magC = [], buy = [], buyC = [], buyTip = [], buyTipC = [];
+  const raf = [], mag = [], buy = [], buyTip = [];
   const addRafter = (a, b, hRaf, key) => {
     const arr = new Float32Array(16);
     const { dir, x, y } = beamMat(arr, 0, a, b, 0.0, 1, 1);
-    raf.push(arr);
     const h = hash2(key, 3, seed);
     // 서까래 색: 녹색 두 톤이 번갈고 가끔 붉은 것 (단청 뇌록)
-    const pick = h > 0.86 ? [0.55, 0.22, 0.17] : h > 0.43 ? [0.2, 0.46, 0.38] : [0.15, 0.36, 0.3];
-    rafC.push(pick[0] * (0.85 + 0.3 * hRaf), pick[1] * (0.85 + 0.3 * hRaf), pick[2] * (0.85 + 0.3 * hRaf));
+    const pick = h > 0.86 ? [0.16, 0.035, 0.025] : h > 0.43 ? [0.03, 0.12, 0.09] : [0.022, 0.085, 0.065];
+    const f = 0.85 + 0.3 * hRaf;
+    raf.push({ mat: arr, col: [pick[0] * f, pick[1] * f, pick[2] * f], x: _m.x, y: _m.y, z: _m.z });
     // 끝 마구리
     const ar = new Float32Array(16);
-    setBasis(ar, 0, x, y, dir, _m.copy(b).addScaledVector(dir, 0.0));
-    mag.push(ar);
+    setBasis(ar, 0, x, y, dir, _m.copy(b));
     const kk = 0.85 + 0.3 * hash2(key, 9, seed);
-    magC.push(kk, kk * 0.97, kk * 0.95);
+    mag.push({ mat: ar, col: [kk, kk * 0.97, kk * 0.95], x: b.x, y: b.y, z: b.z });
     return { dir };
   };
   const addBuyeon = (a, b, key) => {
@@ -145,15 +138,12 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
     const start = p1.clone().addScaledVector(dir, -(1.2 + TIP_IN));
     const arr = new Float32Array(16);
     const { dir: d, x, y } = beamMat(arr, 0, start, p1, 0, 1, 1);
-    buy.push(arr);
-    const h = hash2(key, 5, seed);
-    const k = 0.85 + 0.3 * h;
-    buyC.push(k, k, k);
+    const k = 0.85 + 0.3 * hash2(key, 5, seed);
+    buy.push({ mat: arr, col: [k, k, k], x: p1.x, y: p1.y, z: p1.z });
     const at = new Float32Array(16);
     setBasis(at, 0, x, y, d, _m.copy(p1));
-    buyTip.push(at);
     const kc = 0.85 + 0.3 * hash2(key, 6, seed);
-    buyTipC.push(kc, kc, kc);
+    buyTip.push({ mat: at, col: [kc, kc, kc], x: p1.x, y: p1.y, z: p1.z });
   };
 
   // 평행 서까래: 앞뒤 면(x 방향 줄)과 옆 면(z 방향 줄)
@@ -195,20 +185,12 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
     }
   }
 
-  const mkI = (geo, list, colors, mat, cast = true) => {
-    if (!list.length) return;
-    const n = list.length, mats = new Float32Array(n * 16);
-    list.forEach((a, i) => mats.set(a, i * 16));
-    const im = new THREE.InstancedMesh(geo, mat, n);
-    im.instanceMatrix = new THREE.InstancedBufferAttribute(mats, 16);
-    im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(colors), 3);
-    im.count = n; im.castShadow = cast; im.receiveShadow = true; im.frustumCulled = false;
-    group.add(im);
-  };
-  mkI(rafterGeo(), raf, rafC, M.vcol);
-  mkI(maguriGeo(), mag, magC, M.vcol, false);
-  mkI(buyeonGeo(), buy, buyC, M.vcol);
-  mkI(buyeonTipGeo(), buyTip, buyTipC, M.vcol, false);
+  // 서까래 줄은 가까이서만 둥근 단면, 멀면 네모 막대로 줄인다는 뜻 (끝 원판도 같이)
+  const lv = (near, far) => [{ geo: near, dist: 0 }, { geo: far, dist: 34 }];
+  group.add(chunkedLod(raf, lv(rafterGeo(), rafterGeo(true)), M.vcol, { cast: true }));
+  group.add(chunkedLod(mag, lv(maguriGeo(), maguriGeo(true)), M.vcol));
+  group.add(chunkedLod(buy, lv(buyeonGeo(), buyeonGeo(true)), M.vcol, { cast: true }));
+  group.add(chunkedLod(buyTip, lv(buyeonTipGeo(), buyeonTipGeo()), M.vcol));
 
   // 추녀(모서리 대각 큰 보)와 그 위 사래, 처마선을 따라 도는 평고대
   const wood = new Mesh3(), dark = new Mesh3();
@@ -244,8 +226,8 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
     return out;
   };
   for (const s of [1, -1]) {
-    sweep(dark, rimPts(true, s), rrect(0, -0.07, 0.1, 0.14, 0.02, 2), [0.5, 0.2, 0.12], { caps: true });
-    sweep(dark, rimPts(false, s), rrect(0, -0.07, 0.1, 0.14, 0.02, 2), [0.5, 0.2, 0.12], { caps: true });
+    sweep(dark, rimPts(true, s), rrect(0, -0.07, 0.1, 0.14, 0.02, 2), [0.11, 0.028, 0.018], { caps: true });
+    sweep(dark, rimPts(false, s), rrect(0, -0.07, 0.1, 0.14, 0.02, 2), [0.11, 0.028, 0.018], { caps: true });
   }
   const add = (mesh, mat) => {
     const g = mesh.toGeometry();

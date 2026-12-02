@@ -1,13 +1,18 @@
 // 강체 물리(Rapier) 월드. 60Hz 고정 걸음으로 풀고, 화면에는 앞뒤 두 걸음 사이를 보간해서 보여 준다는 뜻
 // WASM 이 JS 번들에 들어 있는 compat 판이라서 GitHub Pages 상대경로에서도 그냥 돈다.
 import * as THREE from 'three/webgpu';
-import RAPIER from '@dimforge/rapier3d-compat';
 
 const STEP = 1 / 60;
 const MAX_STEPS = 4;      // 한 프레임에 이 이상 밀리면 따라잡지 않고 버린다는 뜻 (죽음의 나선 방지)
 
+// Rapier 는 크기가 커서 물리를 켤 때만 따로 내려받는다는 뜻 (physics=0 이면 아예 안 받음)
+let RAPIER = null;
 let ready = null;
-const loadRapier = () => (ready ??= RAPIER.init().then(() => RAPIER));
+const loadRapier = () => (ready ??= import('@dimforge/rapier3d-compat').then(async (m) => {
+  RAPIER = m.default;
+  await RAPIER.init();
+  return RAPIER;
+}));
 
 export async function createPhysics({ gravity = -9.81 } = {}) {
   await loadRapier();

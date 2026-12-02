@@ -165,7 +165,7 @@ export function buildTrees({ textures, keepOut }) {
   };
   const farDensity = (x, z) => soft(0.4, 0.58, grove(x, z)) * 0.95 + 0.05;
 
-  const nearPts = scatter({ seed: 11, count: 560, inner: 75, outer: 320, density: nearDensity, keepOut, spacing: 5.8, centerBias: 0.1 });
+  const nearPts = scatter({ seed: 11, count: 430, inner: 75, outer: 320, density: nearDensity, keepOut, spacing: 5.8, centerBias: 0.1 });
   const farPts = scatter({ seed: 17, count: 2100, inner: 320, outer: 1100, density: farDensity, keepOut, spacing: 11 });
 
   // 화면 가장자리를 잡아 주는 큰 소나무: 행각 바깥에서 마당 쪽으로 가지를 뻗는 자리라는 뜻

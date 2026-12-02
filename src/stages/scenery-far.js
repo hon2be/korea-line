@@ -187,7 +187,7 @@ export function farScenery({ textures }) {
   const g = new THREE.Group();
   g.name = 'far-scenery';
   for (const c of MASSIFS) g.add(massif(textures, c));
-  g.add(hillBelt(textures, { r0: 420, r1: 1000, relief: 34, seed: 81, haze: 0.08, tooth: 4.5, steps: 1200, rings: 10 }));
-  g.add(hillBelt(textures, { r0: 1000, r1: 3600, relief: 85, seed: 83, haze: 0.28, tooth: 6, steps: 900, rings: 12 }));
+  g.add(hillBelt(textures, { r0: 420, r1: 1000, relief: 34, seed: 81, haze: 0.2, tooth: 4.5, steps: 1200, rings: 10 }));
+  g.add(hillBelt(textures, { r0: 1000, r1: 3600, relief: 85, seed: 83, haze: 0.4, tooth: 6, steps: 900, rings: 12 }));
   return g;
 }

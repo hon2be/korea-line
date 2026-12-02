@@ -74,7 +74,7 @@ export function chiduGeo() {
   s.bezierCurveTo(-0.32, 1.72, -0.14, 1.62, -0.1, 1.5);
   s.bezierCurveTo(-0.3, 1.5, -0.42, 1.2, -0.46, 0.8);
   s.bezierCurveTo(-0.5, 0.5, -0.52, 0.25, -0.5, 0);
-  const dark = [0.12, 0.125, 0.135], mid = [0.2, 0.205, 0.215], lite = [0.34, 0.35, 0.36];
+  const mid = [0.045, 0.047, 0.052], lite = [0.085, 0.09, 0.098];
   const g = extrudeProfile(s, 0.62, 0.07, (x, y) => {
     const k = 0.75 + 0.35 * smooth(0, 2, y);
     const c = y > 1.6 ? lite : mid;
@@ -86,14 +86,14 @@ export function chiduGeo() {
   for (let i = 0; i < 3; i++) {
     const f = new THREE.ConeGeometry(0.08, 0.34, 6);
     f.deleteAttribute('uv');
-    const col = new Float32Array(f.attributes.position.count * 3).fill(0.3);
+    const col = new Float32Array(f.attributes.position.count * 3).fill(0.09);
     f.setAttribute('color', new THREE.BufferAttribute(col, 3));
     m.addGeo(f, new THREE.Matrix4().compose(V(0.55 - i * 0.04, 0.5 + i * 0.4, 0.0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.55 - i * 0.1)), V(1, 1, 1)));
   }
   for (const sz of [-1, 1]) {
     const e = new THREE.SphereGeometry(0.07, 8, 6);
     e.deleteAttribute('uv');
-    e.setAttribute('color', new THREE.BufferAttribute(new Float32Array(e.attributes.position.count * 3).fill(0.5), 3));
+    e.setAttribute('color', new THREE.BufferAttribute(new Float32Array(e.attributes.position.count * 3).fill(0.2), 3));
     m.addGeo(e, new THREE.Matrix4().makeTranslation(0.16, 1.82, sz * 0.34));
   }
   return m.toGeometry();
@@ -112,7 +112,7 @@ export function yongduGeo() {
   s.lineTo(-0.55, -0.1);
   const g = extrudeProfile(s, 0.34, 0.05, (x, y) => {
     const k = 0.8 + 0.3 * smooth(-0.1, 0.9, y);
-    return [0.2 * k, 0.21 * k, 0.225 * k];
+    return [0.05 * k, 0.053 * k, 0.058 * k];
   });
   g.rotateY(-Math.PI / 2);          // 바깥(s 축)을 +z 로 돌린다는 뜻
   const m = new Mesh3();
@@ -122,7 +122,7 @@ export function yongduGeo() {
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(0).map((_, i) => c[i % 3]), 3));
     m.addGeo(geo, mat);
   };
-  const lite = [0.38, 0.39, 0.4], stone = [0.5, 0.5, 0.48];
+  const lite = [0.09, 0.095, 0.1], stone = [0.2, 0.2, 0.19];
   for (const sx of [-1, 1]) {
     // 뿔 두 개 (뒤로 젖힌 원뿔)
     add(new THREE.ConeGeometry(0.06, 0.42, 6), new THREE.Matrix4().compose(V(sx * 0.12, 1.02, 0.12), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.9, 0, sx * -0.18)), V(1, 1, 1)), lite);
@@ -148,7 +148,7 @@ export function japsangGeo() {
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => c[i % 3]), 3));
     m.addGeo(geo, T.compose(V(x, y, z), Q.setFromEuler(E.set(rx, 0, rz)), V(sx, sy, sz)));
   };
-  const base = [0.26, 0.27, 0.285], body = [0.36, 0.34, 0.31], face = [0.45, 0.42, 0.37], cap = [0.18, 0.18, 0.2];
+  const base = [0.06, 0.062, 0.068], body = [0.11, 0.1, 0.09], face = [0.16, 0.14, 0.12], cap = [0.035, 0.035, 0.04];
   add(new THREE.BoxGeometry(0.34, 0.1, 0.34), 0, 0.05, 0, base);
   add(new THREE.CylinderGeometry(0.1, 0.14, 0.3, 8), 0, 0.25, 0, body);                       // 앉은 몸통
   add(new THREE.CylinderGeometry(0.16, 0.16, 0.1, 8), 0, 0.14, 0.04, body, 0, 0, 1, 1, 1.3);   // 무릎

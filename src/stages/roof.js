@@ -36,7 +36,7 @@ export function buildHanokRoof({
 
   // 평탄한 안쪽(위층 몸체가 앉는 곳)은 건물에 가려서 기와를 깔지 않는다는 뜻
   const plateau = (run ?? ez) < ez;
-  const tiles = buildTiles(S, M, { seed, chunk, reach: plateau ? (run ?? ez) * 1.12 + 0.7 : 1e9 });
+  const tiles = buildTiles(S, M, { seed, chunk, reach: plateau ? (run ?? ez) * 1.1 + 2.4 : 1e9 });
   group.add(tiles);
   group.add(buildMakse(S, M, { seed }));
   group.add(buildRidges(S, M, { top, jab, seed }));
