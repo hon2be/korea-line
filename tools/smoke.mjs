@@ -103,12 +103,19 @@ try {
       await sleep(2500);   // 그 뒤 몇 프레임 더 그릴 시간을 준다는 뜻
     }
     const shot = await send('Page.captureScreenshot', { format: 'png' });
+    // 3초 동안 프레임 수와 프레임당 삼각형·드로우콜을 잰다는 뜻. 실패 판정에는 쓰지 않고 보고만 한다
+    let perf = '';
+    if (text === '준비 끝') {
+      const probe = `new Promise((resolve) => { const r = window.__korea?.renderer; if (!r) { resolve(null); return; } const keep = r.info.autoReset; r.info.autoReset = false; r.info.reset(); let n = 0; const t0 = performance.now(); const tick = () => { n++; if (performance.now() - t0 < 3000) requestAnimationFrame(tick); else { const sec = (performance.now() - t0) / 1000; resolve({ fps: n / sec, tri: r.info.render.triangles / n, calls: r.info.render.calls / n }); r.info.autoReset = keep; } }; requestAnimationFrame(tick); })`;
+      const m = (await send('Runtime.evaluate', { expression: probe, awaitPromise: true, returnByValue: true }))?.result?.value;
+      if (m) perf = ` · ${m.fps.toFixed(1)}fps · 삼각형 ${(m.tri / 10000).toFixed(0)}만 · 드로우콜 ${Math.round(m.calls)}`;
+    }
     const slug = query.replace(/[^a-z0-9]+/gi, '-');
     const out = join(ROOT, `refs/smoke/${sha}-${slug}.png`);
     writeFileSync(out, Buffer.from(shot.data, 'base64'));
     if (text !== '준비 끝') fail(`[${query}] 로딩 문구가 "${text}" 에서 멈춤. 스크린샷: ${out}${problems.length ? `, 오류: ${problems[0]}` : ''}`);
     if (problems.length) fail(`[${query}] 콘솔 오류 ${problems.length}건: ${problems[0]}. 스크린샷: ${out}`);
-    console.log(`✓ 스모크 통과 (${sha}) [${query}]: 준비 끝, 콘솔 오류 없음. 스크린샷: ${out}`);
+    console.log(`✓ 스모크 통과 (${sha}) [${query}]: 준비 끝, 콘솔 오류 없음${perf}. 스크린샷: ${out}`);
   }
   cleanup();
 } catch (error) {
