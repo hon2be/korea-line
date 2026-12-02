@@ -1,10 +1,12 @@
 // 한옥·성곽·돌 같은 건축물에 같이 쓰는 재질과 지오메트리 도구 모음
 import * as THREE from 'three/webgpu';
 import {
-  color, float, vec2, vec3, mix, min, max, step, sin, dot, smoothstep, fwidth, texture,
-  positionWorld, positionLocal, normalLocal,
+  color, float, vec2, vec3, mix, min, max, step, sin, dot, smoothstep, fwidth, length, texture,
+  positionWorld, positionLocal, normalLocal, normalWorld, atan, cos, vertexColor, cameraPosition,
 } from 'three/tsl';
-import { planarUV, hash11, hash21, vnoise, tri, groundDist, farness, stripe } from './shaders.js';
+import {
+  planarUV, hash11, hash21, vnoise, tri, groundDist, farness, stripe, bayLane, diamondBars, woodPaintNode, bumpNormal,
+} from './shaders.js';
 import { clamp } from '../core/math.js';
 import { createNoise } from '../core/noise.js';
 
@@ -70,12 +72,20 @@ export function stoneMaterial(textures, { base = 0x8d8a82, tile = 60, seam = 0.4
   const streak = smoothstep(0.52, 0.78, tex.sample(vec2(uv.x.div(5.5), uv.y.div(36))).g);
 
   let tone = baseC.mul(tint).mul(slabTone);
-  tone = tone.mul(mix(float(0.88), float(1.12), A.r)).mul(B.b.sub(0.5).mul(0.38).add(1));
+  const grainFade = float(1).sub(smoothstep(30, 90, length(positionWorld.sub(cameraPosition))));   // 멀리서 알갱이가 반짝이지 않게 푼다는 뜻
+  tone = tone.mul(mix(float(0.88), float(1.12), A.r)).mul(B.b.sub(0.5).mul(0.38).mul(grainFade).add(1));
   tone = mix(tone, tone.mul(vec3(0.78, 0.74, 0.68)), smoothstep(0.55, 0.8, A.g).mul(0.35));
   // 판석 한 장이 살짝 기울어 한쪽이 밝고 반대쪽이 어두운 느낌이라는 뜻
   const tilt = fu.sub(0.5).mul(h2.sub(0.5)).add(fv.sub(0.5).mul(h3.sub(0.5))).mul(0.55);
   tone = tone.mul(float(1).add(tilt.mul(near).mul(mix(float(0.7), float(1.2), up))));
   tone = tone.mul(float(1).sub(bevel.mul(0.14).mul(near)));
+
+  // 화강암 알갱이: 장석은 분홍빛, 흑운모는 까만 점으로 군데군데 박힌다는 뜻
+  tone = tone.mul(mix(vec3(1.0, 0.97, 0.96), vec3(1.03, 1.0, 0.97), B.g));
+  tone = tone.mul(float(1).sub(smoothstep(0.64, 0.74, B.b).mul(0.12)));
+  // 풍화 변색: 검은 때(약 20%)와 철분 갈색(약 11%) 얼룩이 큰 덩어리로 앉는다는 뜻 (조사 수치)
+  tone = mix(tone, tone.mul(vec3(0.68, 0.66, 0.64)), smoothstep(0.58, 0.78, A.r).mul(0.5));
+  tone = mix(tone, tone.mul(vec3(1.0, 0.82, 0.66)), smoothstep(0.7, 0.86, A.g.mul(0.6).add(B.g.mul(0.4))).mul(0.4));
 
   // 비 흐른 줄 · 바닥 가까이 가짜 AO · 이끼 · 위쪽 빛바램
   tone = tone.mul(float(1).sub(side.mul(streak).mul(0.17)));
@@ -86,13 +96,19 @@ export function stoneMaterial(textures, { base = 0x8d8a82, tile = 60, seam = 0.4
   tone = mix(tone, vec3(dot(tone, vec3(0.3, 0.55, 0.15))), 0.4);   // 화강암은 노랗기보다 회색에 가깝다는 뜻
 
   // 이음매는 어두운 흙색, 군데군데 이끼가 낀다는 뜻
-  const seamCol = mix(baseC.mul(0.46), color(0x3f4a2a), smoothstep(0.5, 0.75, A.g).mul(0.5));
+  // 가까이서는 이음새 틈에 이끼·풀색이 짙게 차고, 28m 밖에서는 사라진다는 뜻 (근경 요청)
+  const camDist = length(positionWorld.sub(cameraPosition));
+  const mossNear = float(1).sub(smoothstep(6, 28, camDist)).mul(up);
+  const seamCol = mix(mix(baseC.mul(0.46), color(0x3f4a2a), smoothstep(0.5, 0.75, A.g).mul(0.5)), color(0x4d5a30), mossNear.mul(mix(float(0.45), float(0.9), A.g)));
   const seamAmt = seamLine.mul(Math.min(seam + 0.2, 0.72));
   tone = mix(tone, seamCol, seamAmt.mul(near));
   tone = tone.mul(float(1).sub(far.mul(0.07)));   // 멀리선 줄을 풀고 평균 어둡기만 남긴다는 뜻
 
   m.colorNode = tone;
   m.roughnessNode = float(rough).sub(h2.mul(0.1));
+  // 판석마다 높이가 조금씩 다르고 한쪽으로 기울며, 이음새는 움푹 들어간다는 뜻 (멀면 요철을 푼다)
+  const relief = h2.sub(0.5).mul(0.03).add(tilt.mul(0.025)).sub(seamLine.mul(0.03)).add(B.b.sub(0.5).mul(0.003).mul(grainFade));
+  m.normalNode = bumpNormal(relief.mul(near));
   return m;
 }
 
@@ -167,6 +183,9 @@ export function tileMaterial(textures, { base = 0x34373c, rough = 0.62 } = {}) {
   const eave = mix(color(base).mul(0.62), color(0x84857e).mul(mix(float(0.8), float(1.05), h)), disc);
   m.colorNode = mix(tone, eave, rim);
   m.roughnessNode = mix(float(rough), float(1), rim);                 // 처마 끝 면에 햇빛이 번쩍이지 않게 거칠게 둔다는 뜻
+  // 수키와는 볼록, 암키와 끝은 아랫줄 위에 살짝 얹힌다는 뜻 (골이 가까울 때만)
+  const tileRelief = hump.mul(onRidge).mul(0.03).add(smoothstep(0.7, 1.0, fv).mul(0.02)).mul(pat).mul(float(1).sub(rim));
+  m.normalNode = bumpNormal(tileRelief);
   return m;
 }
 
@@ -214,6 +233,9 @@ export function dancheongBand(textures) {
   const gray = dot(col, vec3(0.3, 0.55, 0.15));
   col = mix(col, vec3(gray), 0.14);
   m.colorNode = mix(col, dark.mul(0.9), flat).mul(0.9);
+  // 흰 줄·붉은 점 줄·마름모 꽃이 칠 두께만큼 도드라진다는 뜻
+  const farB = float(1).sub(smoothstep(0.08, 0.3, fwidth(ly)));
+  m.normalNode = bumpNormal(beads.mul(0.002).add(float(1).sub(smoothstep(0.96, 1.0, loz)).mul(0.003)).add(chev.mul(0.0012)).mul(float(1).sub(flat)).mul(farB));
   return m;
 }
 
@@ -255,6 +277,7 @@ export function latticePanel(hex = 0x2d7d63) {
   col = mix(col, g.mul(0.65), max(frame, railMid));
   col = col.mul(leafTone);
   m.colorNode = col;
+  m.normalNode = bumpNormal(lat.mul(0.012).add(max(frame, railMid).mul(0.006)));   // 살이 바탕 위로 솟는다는 뜻
   return m;
 }
 
@@ -276,6 +299,311 @@ export function rafterUnderside() {
   let col = mix(color(0x0e1112), rafterCol.mul(round.mul(0.45).add(0.65)), body.mul(float(1).sub(far)).add(far.mul(0.45)));
   col = col.mul(mix(float(0.7), float(1.1), vnoise(positionWorld.xz.mul(0.7))));
   m.colorNode = col.mul(0.8);
+  m.normalNode = bumpNormal(body.mul(round).mul(0.04).mul(float(1).sub(far)));   // 둥근 서까래가 불룩하다는 뜻
+  return m;
+}
+
+// ===================== 2차: 부재마다 실제 재료에 맞춘 재질 =====================
+// 근거는 build-log/research/01-materials.md. '추정'이라고 적은 색은 안료 이름에서 짐작한 값이라는 뜻
+
+/** 담홍 화강암 세 톤 (석조물 87.4%가 담홍색 화강암이라는 조사 기준, 색값은 추정) */
+export const GRANITE = { light: 0xb9aa98, mid: 0xa89c8e, dark: 0x8c8378 };
+
+/**
+ * 기둥 재질. 붉은 주칠 아래로 세로 연륜·옹이·마른 갈라짐이 비치고, 위쪽은 바래고 밑동은 때가 탄다는 뜻.
+ * 수종은 전나무·소나무가 섞여서 한 가지로 단정하지 않는다 (그래서 기둥마다 결이 다르게 흘러간다).
+ * 주색 0x9b3f2c 는 석간주 기준 추정값. 둥근 기둥 법선으로 둘레 각도를 구해서 결이 정확히 세로로 선다
+ */
+export function woodColumn(textures, { hex = 0x9b3f2c, rough = 0.7, floors } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: rough, metalness: 0 });
+  const theta = atan(normalLocal.z, normalLocal.x);
+  const across = theta.mul(0.4);                                            // 둘레를 따라간 길이(m) 정도
+  // 기둥 중심은 표면 위치에서 반지름만큼 되돌아간 곳. 연속 노이즈로 기둥마다 시작점을 달리한다는 뜻
+  const cx = positionLocal.x.sub(normalLocal.x.mul(0.37)), cz = positionLocal.z.sub(normalLocal.z.mul(0.37));
+  const off = vnoise(vec2(cx, cz).mul(3.7)).mul(57);
+  const y = positionWorld.y;
+  const { tone: wood, ringLine, height } = woodPaintNode(across, y, off, hex);
+  const gd = groundDist(y, floors);
+  let tone = wood;
+  tone = tone.mul(mix(float(0.8), float(1), smoothstep(0, 0.9, gd)));             // 밑동 때
+  tone = mix(tone, tone.mul(vec3(1.12, 1.05, 1.0)).add(0.015), smoothstep(1.2, 4.2, gd).mul(0.35));   // 위쪽 빛바램
+  const gray = dot(tone, vec3(0.3, 0.55, 0.15));
+  tone = mix(tone, vec3(gray), 0.1);
+  m.colorNode = tone;
+  m.roughnessNode = float(rough).add(ringLine.mul(0.06));
+  m.normalNode = bumpNormal(height);                                        // 결·갈라짐이 아주 얕게 파인다는 뜻
+  return m;
+}
+
+/**
+ * 가로 부재(평방·하방·인방·문틀·도리)용 붉은 나무 재질. 결이 부재 길이 방향으로 흐른다는 뜻.
+ * 면 법선이 x 쪽이면 z 를, z 쪽이면 x 를 길이 방향으로 잡는다
+ */
+export function woodBeam(textures, { hex = 0x9b3f2c, rough = 0.72, floors } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: rough, metalness: 0 });
+  const top = step(0.7, normalLocal.y.abs());
+  const alongV = mix(positionLocal.x, positionLocal.z, step(normalLocal.z.abs(), normalLocal.x.abs()));
+  const along = mix(alongV, positionLocal.x, top);
+  const across = mix(positionLocal.y, positionLocal.z, top);
+  const off = vnoise(vec2(positionLocal.x, positionLocal.z).mul(0.21)).mul(57);
+  const { tone: wood, ringLine, height } = woodPaintNode(across.mul(1.6), along.mul(1), off, hex);
+  const gd = groundDist(positionWorld.y, floors);
+  let tone = wood.mul(mix(float(0.82), float(1), smoothstep(0, 0.6, gd)));
+  const gray = dot(tone, vec3(0.3, 0.55, 0.15));
+  tone = mix(tone, vec3(gray), 0.1);
+  m.colorNode = tone;
+  m.roughnessNode = float(rough).add(ringLine.mul(0.05));
+  m.normalNode = bumpNormal(height);
+  return m;
+}
+
+/**
+ * 창방·평방 모로단청. 기둥 쪽 양끝에 연꽃 머리초(꽃잎 바림 + 반원 고리 + 흰 긋기), 가운데에는 마름모 꽃과 긋기 줄이라는 뜻.
+ * colX·colZ 는 그 층 기둥 줄 좌표(건물 로컬), y0·h 는 부재 아랫면 높이와 두께.
+ * kind 가 changbang 이면 뇌록 계열 녹색 바탕, pyeongbang 이면 청록 바탕에 줄무늬만. 금모로는 근거가 없어서 쓰지 않는다.
+ * 칠이 올라온 가장자리(흰 긋기)는 법선 요철로 살짝 도드라진다
+ */
+export function dancheongMoro(textures, { colX, colZ, y0, h, kind = 'changbang', head = 1.15 } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.68, metalness: 0 });
+  const { lane, left, right } = bayLane(colX, colZ);
+  const dc = min(lane.sub(left), right.sub(lane));                          // 가까운 기둥까지 거리
+  const mid = lane.sub(left.add(right).mul(0.5));                           // 칸 가운데에서 떨어진 거리
+  const yc = positionLocal.y.sub(y0).div(h).sub(0.5).mul(2);                // 부재 높이 -1~1
+  const ym = yc.mul(h * 0.5);                                               // 높이 방향 미터
+  const aa = fwidth(lane).mul(1.5).add(0.003);
+  const far = smoothstep(0.08, 0.3, fwidth(lane));
+  const near = float(1).sub(far);
+  const field = kind === 'changbang' ? color(0x6a9a7a) : color(0x4f7f84);
+  const red = color(0xa8362a), blue = color(0x244c82), yellow = color(0xd8b04a), white = color(0xe8e2d0), ink = color(0x2f3a35);
+  const pink = color(0xe0a090), skyBlue = color(0x7396c4), cream = color(0xf0d890), paleGreen = color(0xa4d0b4);
+  const hasHead = kind === 'changbang' ? 1 : 0;                              // 평방은 머리초 없이 줄무늬만이라는 뜻
+  const R = 0.5 * h * 0.92;                                                  // 연꽃 반지름 (부재 높이에 맞춘다는 뜻)
+
+  // 연꽃: 기둥선을 중심으로 꽃잎이 부채처럼 퍼진다. 꽃잎 바깥은 붉고 안쪽으로 갈수록 흰 바림이라는 뜻
+  const ang = atan(ym, dc.add(0.0001));
+  const rad = length(vec2(dc, ym));
+  const petal = float(0.62).add(cos(ang.mul(8)).abs().mul(0.38));           // 꽃잎 8장의 윤곽
+  const inFlower = float(1).sub(smoothstep(0.0, 0.012, rad.sub(petal.mul(R))));
+  const gradient = smoothstep(0.1, 0.95, rad.div(petal.mul(R)));            // 0 안쪽 · 1 가장자리
+  let flower = mix(white, red, gradient);
+  flower = mix(flower, yellow, float(1).sub(smoothstep(0.1, 0.16, rad.div(R))));      // 꽃술
+  const petalEdge = float(1).sub(smoothstep(0.0, 0.02, petal.mul(R).sub(rad).abs()));   // 꽃잎 둘레 긋기
+
+  // 반원 고리: 꽃 바깥으로 청·백·황·녹 고리가 퍼진다. 고리마다 짙은색에서 연한색으로 바림이라는 뜻
+  const dd = dc.add(yc.mul(yc).mul(0.18));
+  const ringW = (head - R) / 5;
+  const kk = dd.sub(R + 0.03).div(ringW);
+  const ki = kk.floor(), kf = kk.fract();
+  const deep = [blue, red, yellow, blue, red], light = [skyBlue, pink, cream, skyBlue, pink];
+  let ring = field;
+  deep.forEach((c, i) => {
+    const sel = step(float(i), ki).mul(float(1).sub(step(float(i + 1), ki)));
+    ring = mix(ring, mix(c, light[i], smoothstep(0.1, 0.9, kf)), sel);
+  });
+  const ringEdge = float(1).sub(smoothstep(0.012, 0.03, min(kf, float(1).sub(kf)).mul(ringW)));   // 고리 사이 흰 긋기
+  ring = mix(ring, white, ringEdge.mul(step(0.0, kk)).mul(float(1).sub(step(5.0, kk))));
+  const inHead = step(R + 0.03, dd).mul(float(1).sub(step(float(head), dd)));
+
+  let col = field;
+  col = mix(col, ring, inHead.mul(hasHead));
+  col = mix(col, flower, inFlower.mul(hasHead));
+  col = mix(col, white, petalEdge.mul(inFlower).mul(0.75).mul(hasHead));
+
+  // 칸 가운데: 마름모 꽃(적·백·청 바림)과 양쪽 긋기 줄
+  const outsideHead = hasHead ? step(float(head), dd) : float(1);
+  const dia = mid.abs().div(0.42).add(ym.abs().div(R * 0.95));
+  let center = mix(blue, skyBlue, smoothstep(0.0, 0.5, dia));
+  center = mix(center, white, step(0.52, dia).mul(float(1).sub(step(0.62, dia))));
+  center = mix(center, red, step(0.62, dia));
+  col = mix(col, center, float(1).sub(smoothstep(0.96, 1.0, dia)).mul(outsideHead));
+  const l1 = float(1).sub(smoothstep(0.05, 0.1, yc.abs().sub(0.66).abs()));
+  const l2 = float(1).sub(smoothstep(0.03, 0.08, yc.abs().sub(0.84).abs()));
+  const lineMask = outsideHead.mul(smoothstep(0.96, 1.04, dia));
+  col = mix(col, white, l1.mul(lineMask).mul(0.9));
+  col = mix(col, ink, l2.mul(lineMask).mul(0.85));
+  if (kind === 'pyeongbang') col = mix(col, ink, smoothstep(0.3, 0.4, yc.abs()).mul(float(1).sub(smoothstep(0.45, 0.55, yc.abs()))).mul(0.4));
+
+  // 위·아래 면은 먹빛, 세월 변화(채도 -15% 쯤, 밑 먼지)
+  col = mix(col, ink, step(0.7, normalLocal.y.abs()));
+  const wear = vnoise(vec2(lane.mul(1.3), positionLocal.y.mul(3)));
+  col = col.mul(mix(float(0.8), float(1.08), wear)).mul(mix(float(0.84), float(1), smoothstep(-1, -0.2, yc)));
+  col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))), float(0.15).add(far.mul(0.2)));
+  m.colorNode = col;
+  // 흰 긋기와 꽃잎 둘레는 칠이 올라와 도드라지고, 바림 면은 약간 볼록하다는 뜻 (가까울 때만)
+  const raised = petalEdge.mul(inFlower).mul(0.0025).add(ringEdge.mul(inHead).mul(0.002)).add(inFlower.mul(0.0012)).mul(hasHead).add(l1.mul(lineMask).mul(0.0015));
+  m.normalNode = bumpNormal(raised.mul(near));
+  return m;
+}
+
+/**
+ * 정면 창호 한 칸. 위는 교창(마름모 빗살 + 창호지), 아래는 4분합 문(격자 살 + 창호지)과 청판 3단이라는 뜻.
+ * 문짝 경계마다 쇠 장식이 있다. 문 경계가 칸마다 맞게 colX·colZ 를 받는다.
+ * y0·h 는 창호 영역의 바닥 높이와 높이 (건물 로컬). 살 이름(빗살·꽃살)은 미확인이라 단순한 마름모 격자로 둔다
+ */
+export function changhoPanel(textures, { colX, colZ, y0, h, hex = 0x5f9275, margin = 0.43 } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.75, metalness: 0 });
+  const { lane, left, right } = bayLane(colX, colZ);
+  const inner = right.sub(left).sub(margin * 2);
+  const lu = lane.sub(left).sub(margin).div(inner).mul(4);                   // 문짝 4개 단위 좌표
+  const lf = lu.fract();
+  const leafEdge = min(lf, float(1).sub(lf)).mul(inner.div(4));              // 문짝 가장자리까지 거리(m)
+  const rel = positionLocal.y.sub(y0).div(h);
+  const yy = positionLocal.y;
+  const aa = fwidth(lane).add(fwidth(yy)).mul(0.8).add(0.003);
+  const far = smoothstep(0.07, 0.2, aa);
+
+  const frameC = color(hex).mul(0.82), barC = color(0x6a8a6f), paper = color(0xefe6cf);
+  const fib = vnoise(vec2(lane.mul(40), yy.mul(40)));
+  const paperC = paper.mul(0.5).mul(fib.mul(0.08).add(0.96));
+
+  // 문 살: 마름모 격자. 교창은 조금 더 성기게
+  const inTransom = step(0.7, rel);
+  const sp = mix(float(0.15), float(0.2), inTransom);
+  const { bars, knot } = diamondBars(lane.add(yy).div(sp), lane.sub(yy).div(sp), float(0.11), aa.div(sp));
+  const latt = bars.mul(float(1).sub(far)).add(far.mul(0.5));
+  let col = mix(paperC, barC, latt);
+  col = mix(col, color(0xdad0b4).mul(0.6), knot.mul(0.35).mul(float(1).sub(far)));   // 살이 만나는 점 쪽이 밝다는 뜻
+
+  // 청판 3단: 아래쪽 막힌 판자. 단마다 안으로 들어간 판이라는 뜻
+  const plankTop = 0.22;
+  const inPlank = float(1).sub(step(plankTop, rel));
+  const t3 = rel.div(plankTop).mul(3);
+  const tf = t3.fract();
+  const tierEdge = min(tf, float(1).sub(tf)).mul(h * plankTop / 3);
+  const inset = smoothstep(0.03, 0.05, min(tierEdge, leafEdge));
+  const plank = color(hex).mul(mix(float(0.7), float(0.95), inset));
+  col = mix(col, plank, inPlank);
+
+  // 문틀: 문짝 가장자리와 가로대(영역 경계)
+  const fw = 0.06;
+  const rail = max(
+    float(1).sub(smoothstep(fw, fw + 0.01, rel.sub(plankTop).abs().mul(h))),
+    max(float(1).sub(smoothstep(fw, fw + 0.01, rel.sub(0.7).abs().mul(h))), float(1).sub(smoothstep(fw, fw + 0.01, float(1).sub(rel).mul(h)))),
+  );
+  const side = float(1).sub(smoothstep(fw * 0.8, fw * 0.8 + 0.01, leafEdge));
+  col = mix(col, frameC, max(rail, side).mul(step(-0.001, lu)).mul(step(lu, float(4.001))));
+  // 문과 문 사이 쇠 장식(걸쇠·경첩)이라는 뜻: 안쪽 경계 세 곳에 낮은 높이 세 군데
+  const joint = step(0.2, lu).mul(step(lu, float(3.8))).mul(float(1).sub(smoothstep(0.03, 0.04, leafEdge)));
+  const nail = float(1).sub(smoothstep(0.06, 0.07, rel.sub(0.34).abs().mul(h)))
+    .add(float(1).sub(smoothstep(0.06, 0.07, rel.sub(0.5).abs().mul(h))))
+    .add(float(1).sub(smoothstep(0.06, 0.07, rel.sub(0.64).abs().mul(h))));
+  col = mix(col, color(0x2a2622), joint.mul(min(nail, float(1))));
+
+  // 칸 바깥(기둥 쪽 여백)은 틀 색으로 덮는다는 뜻
+  const outside = float(1).sub(step(0, lu).mul(step(lu, float(4))));
+  col = mix(col, frameC, outside);
+  const gd = groundDist(positionWorld.y);
+  col = col.mul(mix(float(0.82), float(1), smoothstep(0, 0.8, gd)));
+  col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))), 0.12);
+  m.colorNode = col;
+  // 창호지는 안쪽 빛이 비쳐 그늘에서도 완전히 죽지 않는다는 뜻
+  m.emissiveNode = paper.mul(float(1).sub(latt).mul(float(1).sub(inPlank)).mul(float(1).sub(outside)).mul(0.07));
+  m.normalNode = bumpNormal(latt.mul(float(1).sub(inPlank)).mul(0.012).add(max(rail, side).mul(0.01)).sub(inPlank.mul(float(1).sub(inset)).mul(0.012)));   // 살·틀은 솟고 청판 가장자리는 파인다는 뜻
+  return m;
+}
+
+/**
+ * 어칸 열린 문짝의 안쪽 창호지. 흰 종이에 가는 문살이 가로세로로 비치고 아래는 녹색 청판이라는 뜻.
+ * y0·h 는 문짝 바닥 높이와 높이 (건물 로컬)
+ */
+export function windowPaper(textures, { y0, h, hex = 0x5f9275 } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
+  const lane = mix(positionLocal.z, positionLocal.x, step(normalLocal.x.abs(), normalLocal.z.abs()));
+  const yy = positionLocal.y;
+  const rel = yy.sub(y0).div(h);
+  const aa = fwidth(lane).add(fwidth(yy)).mul(0.8).add(0.002);
+  const sp = 0.22;
+  const gridU = smoothstep(float(0.5).sub(0.04), float(0.5).sub(0.04).add(aa.div(sp)), lane.div(sp).fract().sub(0.5).abs());
+  const gridV = smoothstep(float(0.5).sub(0.04), float(0.5).sub(0.04).add(aa.div(sp)), yy.div(sp).fract().sub(0.5).abs());
+  const bars = max(gridU, gridV).mul(float(1).sub(smoothstep(0.08, 0.2, aa)));
+  const fib = vnoise(vec2(lane.mul(50), yy.mul(50)));
+  const paper = color(0xf3edd9).mul(fib.mul(0.06).add(0.97));
+  let col = mix(paper, color(0x9a8a6c), bars.mul(0.55));
+  col = mix(col, color(hex).mul(mix(float(0.75), float(0.95), step(0.5, tri(rel.mul(15))))), float(1).sub(step(0.2, rel)));
+  m.colorNode = col;
+  m.emissiveNode = color(0xf3edd9).mul(0.1);
+  return m;
+}
+
+/**
+ * 회벽(행각 외벽·뒷벽). 흙손 얼룩, 가는 갈라짐, 비 흐른 줄, 밑동 흙탕이 있는 회반죽 면이라는 뜻
+ */
+export function plasterWall(textures, { hex = 0xd8d1bf, rough = 0.95 } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: rough, metalness: 0 });
+  const tex = texture(textures.noise);
+  const { uv, up } = planarUV();
+  const side = float(1).sub(up);
+  const A = tex.sample(uv.div(3.4));                                          // 큰 얼룩과 갈라짐 자리
+  const C = tex.sample(vec2(uv.x.div(4.5), uv.y.div(30)));                    // 세로로 흐른 줄
+  const B = tex.sample(uv.div(0.7));                                          // 흙손 자국
+  const gd = groundDist(positionWorld.y);
+  let tone = color(hex).mul(mix(float(0.88), float(1.06), A.r)).mul(B.b.sub(0.5).mul(0.16).add(1));
+  tone = tone.mul(float(1).sub(smoothstep(0.55, 0.8, A.g).mul(0.12)));
+  // 회반죽이 마르며 갈라진 가는 금: 셀 경계를 따라 일부 구간에만 보인다는 뜻
+  const crack = smoothstep(0.78, 0.9, A.a).mul(smoothstep(0.52, 0.66, A.r));
+  tone = tone.mul(float(1).sub(crack.mul(0.3)));
+  tone = tone.mul(float(1).sub(side.mul(smoothstep(0.52, 0.78, C.g)).mul(0.16)));
+  tone = mix(tone, tone.mul(vec3(0.62, 0.56, 0.46)), float(1).sub(smoothstep(0, 0.6, gd)).mul(side).mul(0.7));   // 밑동 흙탕
+  tone = tone.add(side.mul(smoothstep(1.0, 4.0, gd)).mul(0.02));
+  m.colorNode = tone;
+  return m;
+}
+
+/**
+ * 양성바름(마루에 바른 흰 회반죽). 먼지 앉은 흰색에 흙손 결, 밑으로 흐른 그을음 줄이 있다는 뜻.
+ * 흰색 #dedacb 에서 먼지 #b9b2a2 사이를 오간다 (색값은 추정)
+ */
+export function yangseong(textures, { hex = 0xdedacb } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
+  const tex = texture(textures.noise);
+  const { uv, up } = planarUV();
+  const A = tex.sample(uv.div(5));
+  const B = tex.sample(uv.div(0.5));
+  const C = tex.sample(vec2(uv.x.div(3), uv.y.div(18)));
+  let tone = mix(color(hex), color(0xb9b2a2), smoothstep(0.4, 0.8, A.g).mul(0.7));
+  tone = tone.mul(B.b.sub(0.5).mul(0.2).add(1));
+  tone = tone.mul(float(1).sub(float(1).sub(up).mul(smoothstep(0.55, 0.8, C.g)).mul(0.22)));   // 옆면에 흐른 그을음
+  tone = mix(tone, tone.mul(vec3(0.5, 0.5, 0.5)), smoothstep(0.78, 0.9, A.r).mul(0.4));          // 군데군데 검게 탄 얼룩
+  m.colorNode = tone;
+  return m;
+}
+
+/**
+ * 회색 대리암(품계석). 담회색 바탕에 부드러운 구름무늬와 가는 결이 흐르고, 모서리는 닳아 밝다는 뜻.
+ * 정1품 한 점만 담황색 백운석질이라 base 를 0xd8cba0 로 주면 된다 (조사 기준)
+ */
+export function marbleStone(textures, { base = 0xaeb0aa, tile = 3.5, rough = 0.55 } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: rough, metalness: 0 });
+  const tex = texture(textures.noise);
+  const { uv } = planarUV();
+  const A = tex.sample(uv.div(tile));
+  const B = tex.sample(uv.div(0.6));
+  const warp = A.r.sub(0.5).mul(0.35);
+  const vein = float(1).sub(smoothstep(0.0, 0.035, A.g.add(warp).sub(0.5).abs()));
+  let tone = color(base).mul(mix(float(0.88), float(1.1), A.r)).mul(B.b.sub(0.5).mul(0.1).add(1));
+  tone = mix(tone, tone.mul(vec3(0.62, 0.64, 0.66)), vein.mul(0.6));
+  tone = tone.mul(float(1).sub(smoothstep(0.62, 0.8, A.b).mul(0.12)));
+  const gd = groundDist(positionWorld.y);
+  tone = tone.mul(mix(float(0.8), float(1), smoothstep(0, 0.5, gd)));
+  m.colorNode = tone;
+  m.roughnessNode = float(rough).add(vein.mul(0.1));
+  m.normalNode = bumpNormal(B.b.sub(0.5).mul(0.003).sub(vein.mul(0.002)));
+  return m;
+}
+
+/**
+ * 정점색 재질에 세월을 입힌다는 뜻 (공포·서까래처럼 부품마다 색을 따로 준 것용).
+ * 위를 보는 면은 먼지로 밝고, 아래 보는 면은 어둡고, 전체에 얼룩이 있다
+ */
+export function vcolWeathered(textures, { rough = 0.78, double = false } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: rough, metalness: 0, vertexColors: false, side: double ? THREE.DoubleSide : THREE.FrontSide });
+  const tex = texture(textures.noise);
+  const n = tex.sample(positionWorld.xz.add(positionWorld.y.mul(0.7)).div(7));
+  const f = tex.sample(vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).div(0.8));
+  let tone = vertexColor().mul(mix(float(0.82), float(1.08), n.g)).mul(f.b.sub(0.5).mul(0.2).add(1));
+  tone = tone.mul(float(1).add(normalWorld.y.mul(0.1)));
+  tone = mix(tone, vec3(dot(tone, vec3(0.3, 0.55, 0.15))), 0.14);   // 채도가 15% 쯤 빠진다는 뜻
+  m.colorNode = tone;
   return m;
 }
 
