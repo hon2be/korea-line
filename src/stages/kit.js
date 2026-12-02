@@ -36,7 +36,7 @@ export function stoneMaterial(textures, { base = 0x8d8a82, tile = 60, seam = 0.4
 
   // 길이·줄 높이는 tile 크기에서 뽑는다. 마당은 크게, 작은 돌은 잘게라는 뜻
   const [len, rowH] = slab ?? [tile * 0.032, tile * 0.0185];
-  const wu = uv.x.add(A.g.sub(0.5).mul(len * 0.2));
+  const wu = uv.x.add(A.g.sub(0.5).mul(len * 0.2).mul(up));          // 벽면은 이음새가 곧게 서야 해서 바닥 면만 흔든다는 뜻
   const wv = uv.y.add(A.r.sub(0.5).mul(rowH * 0.1));
   // 세로로 긴 구역마다 줄 높이와 시작점을 달리해서 줄이 어긋난 판석 배치를 만든다는 뜻 (벽면은 단 높이에 맞춰 고정)
   const Ls = len * 2.8;
@@ -64,6 +64,9 @@ export function stoneMaterial(textures, { base = 0x8d8a82, tile = 60, seam = 0.4
   const aa = fwidth(uv.x).add(fwidth(uv.y));
   const far = smoothstep(0.1, 0.45, aa);
   const near = float(1).sub(far);
+  // 8m 부터 줄눈 폭과 모서리 어둡기를 줄여 40m 밖에서는 평균색에 가깝게 한다는 뜻 (거리별 선명도 차)
+  const camDist = length(positionWorld.sub(cameraPosition));
+  const distK = float(1).sub(smoothstep(8, 40, camDist).mul(0.9));
   const seamW = h3.mul(0.022).add(0.012);                  // 틈이 넓은 곳 좁은 곳이 섞인다는 뜻
   const seamLine = float(1).sub(smoothstep(seamW, max(aa.mul(0.7), float(0.012)).add(seamW), d));
   const bevel = float(1).sub(smoothstep(0, 0.13, d));
@@ -78,7 +81,7 @@ export function stoneMaterial(textures, { base = 0x8d8a82, tile = 60, seam = 0.4
   // 판석 한 장이 살짝 기울어 한쪽이 밝고 반대쪽이 어두운 느낌이라는 뜻
   const tilt = fu.sub(0.5).mul(h2.sub(0.5)).add(fv.sub(0.5).mul(h3.sub(0.5))).mul(0.55);
   tone = tone.mul(float(1).add(tilt.mul(near).mul(mix(float(0.7), float(1.2), up))));
-  tone = tone.mul(float(1).sub(bevel.mul(0.14).mul(near)));
+  tone = tone.mul(float(1).sub(bevel.mul(0.14).mul(near).mul(distK)));
 
   // 화강암 알갱이: 장석은 분홍빛, 흑운모는 까만 점으로 군데군데 박힌다는 뜻
   tone = tone.mul(mix(vec3(1.0, 0.97, 0.96), vec3(1.03, 1.0, 0.97), B.g));
@@ -97,17 +100,17 @@ export function stoneMaterial(textures, { base = 0x8d8a82, tile = 60, seam = 0.4
 
   // 이음매는 어두운 흙색, 군데군데 이끼가 낀다는 뜻
   // 가까이서는 이음새 틈에 이끼·풀색이 짙게 차고, 28m 밖에서는 사라진다는 뜻 (근경 요청)
-  const camDist = length(positionWorld.sub(cameraPosition));
   const mossNear = float(1).sub(smoothstep(6, 28, camDist)).mul(up);
   const seamCol = mix(mix(baseC.mul(0.46), color(0x3f4a2a), smoothstep(0.5, 0.75, A.g).mul(0.5)), color(0x4d5a30), mossNear.mul(mix(float(0.45), float(0.9), A.g)));
   const seamAmt = seamLine.mul(Math.min(seam + 0.2, 0.72));
-  tone = mix(tone, seamCol, seamAmt.mul(near));
+  tone = mix(tone, seamCol, seamAmt.mul(near).mul(distK));
   tone = tone.mul(float(1).sub(far.mul(0.07)));   // 멀리선 줄을 풀고 평균 어둡기만 남긴다는 뜻
 
   m.colorNode = tone;
   m.roughnessNode = float(rough).sub(h2.mul(0.1));
   // 판석마다 높이가 조금씩 다르고 한쪽으로 기울며, 이음새는 움푹 들어간다는 뜻 (멀면 요철을 푼다)
-  const relief = h2.sub(0.5).mul(0.03).add(tilt.mul(0.025)).sub(seamLine.mul(0.03)).add(B.b.sub(0.5).mul(0.003).mul(grainFade));
+  const slope = fu.sub(0.5).mul(L).mul(h2.sub(0.5)).add(fv.sub(0.5).mul(H).mul(h3.sub(0.5))).mul(0.03);   // 판석 한 장이 약 1도 안쪽으로 기울어 빛을 달리 받는다는 뜻
+  const relief = h2.sub(0.5).mul(0.03).mul(up).add(slope.mul(mix(float(0.5), float(1), up))).sub(seamLine.mul(0.03)).add(B.b.sub(0.5).mul(0.003).mul(grainFade));
   m.normalNode = bumpNormal(relief.mul(near));
   return m;
 }
@@ -436,6 +439,86 @@ export function dancheongMoro(textures, { colX, colZ, y0, h, kind = 'changbang',
 }
 
 /**
+ * 공포 단청. 공포 한 덩어리(로컬 좌표: +z 가 바깥, y 는 바닥 기준)에 층별 색을 입힌다는 뜻.
+ * 살미 옆면은 벽 쪽 먹빛에서 끝으로 갈수록 적·청·녹(층마다 돌아가며) 바림, 옆면에 주황 앙서선과 흰 점 줄, 아래쪽 먹선.
+ * 살미·첨차 끝면은 층색 바탕에 흰 점. 색 배열 순서는 조사에서 미확인이라 층마다 적-청-녹을 돌린 것은 추정이다.
+ * 홈과 줄은 법선 요철로 살짝 패이고 솟고, 멀면 평균색으로 풀린다.
+ * 인자는 gongpoGeo 의 층 높이·팔 길이와 맞춘다 (기본값이 현재 값)
+ */
+export function dancheongGongpo(textures, { tiers = 4, y0 = 0.3, tierH = 0.42, reach0 = 0.9, reachStep = 0.62, half0 = 0.4, halfStep = 0.1 } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.74, metalness: 0 });
+  const x = positionLocal.x, y = positionLocal.y, z = positionLocal.z;
+  const t = y.sub(y0).div(tierH).floor().clamp(0, tiers - 1);                 // 몇 층째인지
+  const hr = y.sub(y0).div(tierH).sub(t);                                      // 층 안 높이 0~1
+  const reach = t.mul(reachStep).add(reach0);
+  const half = t.mul(halfStep).add(half0);
+  const red = color(0xa8362a), blue = color(0x244c82), green = color(0x2d8a74);
+  const white = color(0xe8e2d0), orange = color(0xc9532f), ink = color(0x131a18), base = color(0x253c36);
+  const k3 = t.mod(3);
+  const tint = mix(mix(red, blue, step(1, k3)), green, step(2, k3));
+
+  const side = step(0.7, normalLocal.x.abs());
+  const front = step(0.7, normalLocal.z);
+  const flat = step(0.7, normalLocal.y.abs());
+  const far = smoothstep(0.06, 0.25, fwidth(y).add(fwidth(z)));
+  const aa = fwidth(y).add(fwidth(z)).mul(0.8).add(0.003);
+
+  // 옆면: 바림 + 앙서선 + 흰 점 줄 + 아래 먹선
+  const grad = smoothstep(0.15, 1.0, z.div(reach));
+  let sideC = mix(base, tint.mul(0.85), grad.mul(0.75));
+  const ang = float(1).sub(smoothstep(0.03, 0.03 + 0.03, hr.sub(float(0.38).add(sin(z.mul(3.2)).mul(0.07))).abs().add(aa)));
+  const dotRow = float(1).sub(smoothstep(0.03, 0.06, hr.sub(0.66).abs())).mul(step(0.5, tri(z.mul(7))));
+  const inkRow = float(1).sub(smoothstep(0.05, 0.1, hr));
+  sideC = mix(sideC, orange, ang.mul(0.85));
+  sideC = mix(sideC, white, dotRow.mul(0.9));
+  sideC = mix(sideC, ink, inkRow.mul(0.7));
+
+  // 끝면: 살미 끝(가운데)은 층색 바탕에 흰 점, 첨차 끝(양옆)은 어두운 바탕에 흰 점
+  const tipMask = step(x.abs(), float(0.16));
+  const dTip = length(vec2(x.div(0.1), hr.sub(0.5).div(0.3)));
+  const dEnd = length(vec2(x.abs().sub(half.sub(0.1)).div(0.06), hr.sub(0.55).div(0.22)));
+  let frontC = mix(mix(base, tint.mul(0.55), 0.45), tint.mul(0.9), tipMask);
+  frontC = mix(frontC, white, float(1).sub(smoothstep(0.55, 0.75, dTip)).mul(tipMask));
+  frontC = mix(frontC, white, float(1).sub(smoothstep(0.6, 0.8, dEnd)).mul(float(1).sub(tipMask)).mul(step(half.sub(0.2), x.abs())));
+
+  let col = mix(sideC, frontC, front);
+  col = mix(col, base.mul(0.8), flat);
+  const wear = vnoise(vec2(x.add(z).mul(2.1), y.mul(2.6)));
+  col = col.mul(mix(float(0.82), float(1.08), wear));
+  col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))), 0.14);
+  col = mix(col, base.mul(0.6).add(tint.mul(0.16)), far.mul(0.6));             // 멀면 평균색
+  m.colorNode = col;
+  // 먹선은 홈, 앙서선·흰 점은 칠이 올라와 도드라진다는 뜻
+  const raised = ang.mul(0.002).add(dotRow.mul(0.003)).sub(inkRow.mul(0.003)).mul(side).add(float(1).sub(smoothstep(0.55, 0.75, dTip)).mul(tipMask).mul(front).mul(0.003));
+  m.normalNode = bumpNormal(raised.mul(float(1).sub(far)));
+  return m;
+}
+
+/**
+ * 장혀·도리 같은 긴 가로판 단청. 정점색 바탕 위에 가는 주황 긋기와 흰 점 줄이 길이 방향으로 지나간다는 뜻.
+ * 정점색 없이도 쓸 수 있게 기본 바탕은 어두운 청록이다 (줄은 월드 높이 기준이라 판마다 위상이 다를 수 있다)
+ */
+export function dancheongBoard(textures, { rough = 0.76 } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: rough, metalness: 0 });
+  const lane = mix(positionLocal.z, positionLocal.x, step(normalLocal.x.abs(), normalLocal.z.abs()));
+  const y = positionWorld.y;
+  const face = step(0.7, normalLocal.x.abs().add(normalLocal.z.abs()).mul(0.99));
+  const f = y.mul(5).fract();
+  const far = smoothstep(0.06, 0.25, fwidth(y));
+  const line = float(1).sub(smoothstep(0.05, 0.1, f.sub(0.3).abs()));
+  const dots = float(1).sub(smoothstep(0.06, 0.12, f.sub(0.7).abs())).mul(step(0.5, tri(lane.mul(4))));
+  const inkL = float(1).sub(smoothstep(0.04, 0.08, f));
+  const wear = vnoise(vec2(lane.mul(0.9), y.mul(3)));
+  let col = vertexColor().mul(mix(float(0.8), float(1.08), wear));
+  col = mix(col, color(0xc9532f), line.mul(face).mul(0.8).mul(float(1).sub(far)));
+  col = mix(col, color(0xe8e2d0), dots.mul(face).mul(0.85).mul(float(1).sub(far)));
+  col = mix(col, color(0x131a18), inkL.mul(face).mul(0.6).mul(float(1).sub(far)));
+  m.colorNode = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))), 0.12);
+  m.normalNode = bumpNormal(line.mul(0.002).add(dots.mul(0.003)).sub(inkL.mul(0.003)).mul(face).mul(float(1).sub(far)));
+  return m;
+}
+
+/**
  * 정면 창호 한 칸. 위는 교창(마름모 빗살 + 창호지), 아래는 4분합 문(격자 살 + 창호지)과 청판 3단이라는 뜻.
  * 문짝 경계마다 쇠 장식이 있다. 문 경계가 칸마다 맞게 colX·colZ 를 받는다.
  * y0·h 는 창호 영역의 바닥 높이와 높이 (건물 로컬). 살 이름(빗살·꽃살)은 미확인이라 단순한 마름모 격자로 둔다
@@ -522,6 +605,7 @@ export function windowPaper(textures, { y0, h, hex = 0x5f9275 } = {}) {
   col = mix(col, color(hex).mul(mix(float(0.75), float(0.95), step(0.5, tri(rel.mul(15))))), float(1).sub(step(0.2, rel)));
   m.colorNode = col;
   m.emissiveNode = color(0xf3edd9).mul(0.1);
+  m.normalNode = bumpNormal(bars.mul(0.004).add(fib.sub(0.5).mul(0.0008)));   // 문살이 종이 위로 솟고 섬유가 보인다는 뜻
   return m;
 }
 
@@ -546,6 +630,9 @@ export function plasterWall(textures, { hex = 0xd8d1bf, rough = 0.95 } = {}) {
   tone = mix(tone, tone.mul(vec3(0.62, 0.56, 0.46)), float(1).sub(smoothstep(0, 0.6, gd)).mul(side).mul(0.7));   // 밑동 흙탕
   tone = tone.add(side.mul(smoothstep(1.0, 4.0, gd)).mul(0.02));
   m.colorNode = tone;
+  // 흙손 자국, 회반죽이 마르며 갈라진 금, 크게 일렁이는 면, 밑동 습기 얼룩이 요철이 된다는 뜻
+  const damp = float(1).sub(smoothstep(0, 0.6, gd)).mul(side);
+  m.normalNode = bumpNormal(A.r.sub(0.5).mul(0.012).add(B.b.sub(0.5).mul(0.004)).sub(crack.mul(0.004)).add(damp.mul(B.g.sub(0.5)).mul(0.004)));
   return m;
 }
 
@@ -565,6 +652,7 @@ export function yangseong(textures, { hex = 0xdedacb } = {}) {
   tone = tone.mul(float(1).sub(float(1).sub(up).mul(smoothstep(0.55, 0.8, C.g)).mul(0.22)));   // 옆면에 흐른 그을음
   tone = mix(tone, tone.mul(vec3(0.5, 0.5, 0.5)), smoothstep(0.78, 0.9, A.r).mul(0.4));          // 군데군데 검게 탄 얼룩
   m.colorNode = tone;
+  m.normalNode = bumpNormal(A.r.sub(0.5).mul(0.01).add(B.b.sub(0.5).mul(0.005)).sub(smoothstep(0.55, 0.8, C.g).mul(0.002)));   // 흙손 결과 마루 곡면이라는 뜻
   return m;
 }
 
@@ -604,6 +692,7 @@ export function vcolWeathered(textures, { rough = 0.78, double = false } = {}) {
   tone = tone.mul(float(1).add(normalWorld.y.mul(0.1)));
   tone = mix(tone, vec3(dot(tone, vec3(0.3, 0.55, 0.15))), 0.14);   // 채도가 15% 쯤 빠진다는 뜻
   m.colorNode = tone;
+  m.normalNode = bumpNormal(f.b.sub(0.5).mul(0.004).add(n.g.sub(0.5).mul(0.006)));   // 나뭇결 홈과 완만한 굴곡이라는 뜻
   return m;
 }
 
