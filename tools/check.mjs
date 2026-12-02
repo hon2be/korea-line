@@ -33,7 +33,7 @@ const rows = defsBlock.split('\n').filter((l) => /^\s*(\[\s*'[a-z0-9-]+'|\{\s*id
 add('C01', 'R01', rows.length === 20 ? 'PASS' : 'FAIL', `명소 ${rows.length}곳 (20곳이어야 함)`);
 
 // ---------- 완성 명소의 제작 기록 (R04) ----------
-const HEADINGS = ['## 1. 참고 수집', '## 2. 지시', '## 3. 생성 과정', '## 4. 렌더 스틸', '## 5. 틀린 곳과 고친 곳', '## 6. 영상 자막 후보'];
+const HEADINGS = ['## 1. 참고 수집', '## 2. 지시', '## 3. 생성 과정', '## 4. 렌더 스틸', '## 5. 틀린 곳과 고친 곳', '## 6. 영상 자막 후보', '## 7. 근경·중경·원경'];
 rows.forEach((line, i) => {
   if (!/done:\s*true/.test(line)) return;
   const nn = String(i + 1).padStart(2, '0');
@@ -41,7 +41,11 @@ rows.forEach((line, i) => {
   if (!file) { add('C02', 'R04', 'FAIL', `${nn}번은 완성 처리인데 build-log/${nn}-*.md 가 없음`); return; }
   const text = read(join('build-log', file));
   const missing = HEADINGS.filter((h) => !text.includes(h));
-  add('C02', 'R04', missing.length ? 'FAIL' : 'PASS', missing.length ? `${file} 에 빠진 항목: ${missing.join(', ')}` : `${file} 6항목 모두 있음`);
+  add('C02', 'R04', missing.length ? 'FAIL' : 'PASS', missing.length ? `${file} 에 빠진 항목: ${missing.join(', ')}` : `${file} ${HEADINGS.length}항목 모두 있음`);
+  // 7항목 안에 근경·중경·원경이 모두 나와야 한다는 뜻 (R21)
+  const depth = text.split('## 7. 근경·중경·원경')[1] ?? '';
+  const layers = ['근경', '중경', '원경'].filter((w) => !depth.includes(w));
+  add('C13', 'R21', layers.length ? 'FAIL' : 'PASS', layers.length ? `${file} 7항목에 빠진 층: ${layers.join(', ')}` : `${file} 근경·중경·원경 분석 있음`);
 });
 
 // ---------- 이미지·모델·오디오 파일 금지 (R02) ----------
@@ -70,11 +74,24 @@ add('C08', 'R12', externals.length ? 'FAIL' : 'PASS', externals.length ? `허용
 // ---------- 커밋 이메일과 민감 문자열 (R14, R18) ----------
 const email = git('config', 'user.email');
 if (email === null) add('C09', 'R14', 'WARN', 'git 저장소가 아니라 이메일 검사를 건너뜀');
-else add('C09', 'R14', /users\.noreply\.github\.com$/.test(email) ? 'PASS' : 'FAIL', `커밋 이메일: ${email} (noreply 주소여야 함)`);
+else { const ok = /users\.noreply\.github\.com$/.test(email); add('C09', 'R14', ok ? 'PASS' : 'FAIL', ok ? '커밋 이메일이 GitHub noreply 주소' : '커밋 이메일이 noreply 주소가 아님 (git config user.email 확인)'); }
 
-const SENSITIVE = /saysun34|gh[opsu]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|api[_-]?key\s*[:=]\s*['"][^'"]{8,}/i;
-const scan = [...walk('src'), ...walk('build-log'), ...walk('harness'), 'README.md', 'index.html', 'package.json'].filter((f) => existsSync(join(ROOT, f)) && !BINARY.has(extname(f)));
-const leaks = scan.filter((f) => SENSITIVE.test(read(f)));
+// 개인 문자열은 소스에 적지 않는다는 뜻. 토큰 모양과 "공개 주소 말고 다른 지메일 주소"를 일반 규칙으로 잡고,
+// 더 막고 싶은 문자열은 환경변수 PRIVATE_PATTERNS(쉼표 구분)나 git 에 안 올리는 tools/.private-patterns 에서 읽는다
+const PUBLIC_EMAILS = new Set(['hone2be@gmail.com']);
+const TOKEN = /gh[opsu]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|api[_-]?key\s*[:=]\s*['"][^'"]{8,}/i;
+const localFile = join(ROOT, 'tools/.private-patterns');
+const extra = [process.env.PRIVATE_PATTERNS ?? '', existsSync(localFile) ? readFileSync(localFile, 'utf8').split('\n').join(',') : '']
+  .join(',').split(',').map((x) => x.trim()).filter(Boolean);
+const leaksIn = (text) => {
+  if (TOKEN.test(text)) return true;
+  const mails = text.match(/[A-Za-z0-9._%+-]+@gmail\.com/gi) ?? [];
+  if (mails.some((m) => !PUBLIC_EMAILS.has(m.toLowerCase()))) return true;
+  return extra.some((x) => text.toLowerCase().includes(x.toLowerCase()));
+};
+const scan = [...walk('src'), ...walk('build-log'), ...walk('harness'), ...walk('tools'), ...walk('.githooks'), ...walk('.github'), 'README.md', 'index.html', 'package.json']
+  .filter((f) => existsSync(join(ROOT, f)) && !BINARY.has(extname(f)) && !f.endsWith('.private-patterns'));
+const leaks = scan.filter((f) => leaksIn(read(f)));
 add('C10', 'R18', leaks.length ? 'FAIL' : 'PASS', leaks.length ? `개인 주소·토큰 의심 문자열: ${leaks.join(', ')}` : '개인 주소·토큰 의심 문자열 없음');
 
 // ---------- 래칫: 주석 말투(R15), 단색 재질(R07) ----------
