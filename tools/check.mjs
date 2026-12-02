@@ -112,7 +112,17 @@ const flatFiles = ['src/stages/geunjeongjeon.js', 'src/stages/parts.js'].filter(
 let flatPaint = 0;
 for (const f of flatFiles) flatPaint += (read(f).match(/\bpaint\(/g) || []).length;
 
-const current = { englishComments, flatPaint };
+const boxFiles = ['src/stages/geunjeongjeon.js', 'src/stages/parts.js', 'src/stages/roof.js'].filter((f) => existsSync(join(ROOT, f)));
+let plainBoxes = 0;
+for (const f of boxFiles) plainBoxes += (read(f).match(/(?<![A-Za-z_.])box\(|new THREE\.BoxGeometry\(/g) || []).length;
+
+// 굴곡 처리를 가진 재질 개수 (R23): 노멀·범프·정점 변위 중 하나라도 쓰는 핵심 재질 함수 수라는 뜻
+const RELIEF_FNS = ['stoneMaterial', 'tileMaterial', 'dancheongBand', 'latticePanel', 'rafterUnderside', 'woodColumn', 'woodBeam', 'dancheongMoro', 'changhoPanel', 'marbleStone'];
+const kitBodies = read('src/stages/kit.js').split(/(?=export function )/);
+const reliefOf = (name) => { const b = kitBodies.find((x) => x.startsWith(`export function ${name}(`)); return !!b && /normalNode|bumpNode|positionNode/.test(b); };
+const reliefMaterials = RELIEF_FNS.filter(reliefOf).length;
+
+const current = { englishComments, flatPaint, plainBoxes, reliefMaterials };
 if (process.argv.includes('--update-baseline')) {
   writeFileSync(BASELINE, `${JSON.stringify(current, null, 2)}\n`);
   console.log('baseline 저장:', current);
@@ -121,10 +131,25 @@ if (process.argv.includes('--update-baseline')) {
 if (!existsSync(BASELINE)) {
   add('C11', 'R15', 'WARN', `baseline 없음. 현재 영어 주석 ${englishComments}줄 (node tools/check.mjs --update-baseline 으로 기준선 저장)`);
   add('C12', 'R07', 'WARN', `baseline 없음. 현재 단색 paint() 호출 ${flatPaint}곳`);
+  add('C14', 'R23', 'WARN', `baseline 없음. 현재 단순 box 호출 ${plainBoxes}곳`);
+  add('C15', 'R23', 'WARN', `baseline 없음. 굴곡 처리 재질 ${reliefMaterials}/${RELIEF_FNS.length}`);
 } else {
   const base = JSON.parse(readFileSync(BASELINE, 'utf8'));
   add('C11', 'R15', englishComments > base.englishComments ? 'FAIL' : 'PASS', `영어 주석 ${englishComments}줄 (기준선 ${base.englishComments}, 늘면 실패)${englishComments > base.englishComments ? ` → ${englishAt.slice(0, 5).join(', ')}` : ''}`);
   add('C12', 'R07', flatPaint > base.flatPaint ? 'FAIL' : 'PASS', `단색 paint() 호출 ${flatPaint}곳 (기준선 ${base.flatPaint}, 늘면 실패)`);
+  if (base.plainBoxes === undefined) add('C14', 'R23', 'WARN', `baseline 에 plainBoxes 없음. 현재 단순 box 호출 ${plainBoxes}곳 (--update-baseline 으로 기준선 저장)`);
+  else add('C14', 'R23', plainBoxes > base.plainBoxes ? 'FAIL' : 'PASS', `단순 box 호출 ${plainBoxes}곳 (기준선 ${base.plainBoxes}, 늘면 실패)`);
+  if (base.reliefMaterials === undefined) add('C15', 'R23', 'WARN', `baseline 에 reliefMaterials 없음. 굴곡 처리 재질 ${reliefMaterials}/${RELIEF_FNS.length}`);
+  else add('C15', 'R23', reliefMaterials < base.reliefMaterials ? 'FAIL' : reliefMaterials < RELIEF_FNS.length ? 'WARN' : 'PASS', `굴곡 처리 재질 ${reliefMaterials}/${RELIEF_FNS.length} (기준선 ${base.reliefMaterials}, 줄면 실패, 목표는 전부)`);
+}
+
+// ---------- 지붕 기와는 실제 형태로 (R23) ----------
+const roofFile = join(ROOT, 'src/stages/roof.js');
+if (!existsSync(roofFile)) add('C16', 'R23', 'WARN', 'src/stages/roof.js 아직 없음 (곡면 지붕과 기와 인스턴싱이 들어오면 실패로 승격)');
+else {
+  const roofSrc = readFileSync(roofFile, 'utf8');
+  const ok = /InstancedMesh/.test(roofSrc) && /기와|tile/i.test(roofSrc);
+  add('C16', 'R23', ok ? 'PASS' : 'FAIL', ok ? 'roof.js 가 기와를 InstancedMesh 로 만듦' : 'roof.js 에 기와 InstancedMesh 가 없음');
 }
 
 // ---------- 출력 ----------
