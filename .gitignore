@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.DS_Store
+
+# 로드뷰 캡쳐는 참고용이라 저장소에 올리지 않는다는 뜻 (카카오 저작물)
+refs/
+
+# 렌더 산출물은 용량이 커서 따로 보관한다는 뜻
+stills/
+segments/
+out/

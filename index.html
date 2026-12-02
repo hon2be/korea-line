@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>코리아 라인 · 코드로 그린 한국의 명소 20선</title>
+  <meta name="description" content="이미지도 3D 모델도 없이, 코드만으로 그린 한국의 명소 20곳. three.js WebGPU로 만든 영화 같은 풍경 투어.">
+  <meta name="theme-color" content="#0b0d14">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 fill=%27%230b0d14%27/%3E%3Cpath d=%27M4 20h24M7 20l9-9 9 9%27 stroke=%27%23d9553f%27 stroke-width=%272.4%27 fill=%27none%27/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=Noto+Serif+KR:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/ui/style.css">
+</head>
+<body>
+  <div id="loader" role="status" aria-live="polite">
+    <div class="loader-inner">
+      <p class="loader-tag">코드로 그린 한국의 명소 20선</p>
+      <h1 class="loader-title">코리아 라인</h1>
+      <div class="loader-rule"></div>
+      <p class="loader-sub" id="loader-sub">풍경을 펼치는 중</p>
+      <div class="loader-bar"><i id="loader-fill"></i></div>
+      <p class="loader-error" id="loader-error" hidden></p>
+    </div>
+  </div>
+
+  <div id="hud" hidden>
+    <header id="stage-card">
+      <span class="card-no" id="card-no">01 / 20</span>
+      <h2 class="card-name" id="card-name"></h2>
+      <p class="card-place" id="card-place"></p>
+    </header>
+
+    <div id="clock" aria-label="시간대"><span id="clock-label"></span></div>
+
+    <nav id="stage-dots" aria-label="명소 목록"></nav>
+
+    <footer id="hints">
+      <span><b>D</b> 감독 모드</span>
+      <span><b>1</b>–<b>6</b> 카메라</span>
+      <span><b>[</b> <b>]</b> 명소 이동</span>
+      <span><b>T</b> 시간대</span>
+      <span><b>H</b> 사진 모드</span>
+      <span>드래그 둘러보기</span>
+    </footer>
+  </div>
+
+  <div id="lower-third" aria-hidden="true">
+    <span class="lt-no" id="lt-no"></span>
+    <strong class="lt-name" id="lt-name"></strong>
+    <span class="lt-place" id="lt-place"></span>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
