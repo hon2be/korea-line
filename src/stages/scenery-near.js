@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, color, mix, smoothstep, step, abs, max, texture, length, positionWorld, cameraPosition,
-  screenCoordinate, fract, sin, dot,
+  screenCoordinate, fract, sin, dot, uv,
 } from 'three/tsl';
 import { Rng } from '../core/rng.js';
 
@@ -70,6 +70,78 @@ function yardWearMaterial(textures) {
   return m;
 }
 
+/**
+ * 돌 가장자리 이음새: 박석 마당·행각 기단이 바깥 풀밭과 만나는 줄을 따라 깔린 자갈·흙띠라는 뜻.
+ * 돌 발치는 짙고 자갈이 많고 바깥으로 갈수록 흙에 섞여 풀밭으로 풀어진다. uv.y 는 돌 가장자리 0 에서 바깥 끝 1
+ */
+function seamMaterial(textures) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  m.polygonOffset = true;
+  m.polygonOffsetFactor = -2;
+  m.polygonOffsetUnits = -2;
+  const tex = texture(textures.noise);
+  const p = positionWorld;
+  const xz = vec2(p.x, p.z);
+  const dist = length(p.sub(cameraPosition));
+  const out = uv().y;
+  const coarse = tex.sample(xz.div(9)).g;
+  const pebble = tex.sample(xz.div(0.9)).b;
+  const grit = tex.sample(xz.div(2.6).add(vec2(0.3, 0.6))).a;
+  // 가장자리는 들쭉날쭉하게 풀려야 해서 노이즈로 폭을 흔든다는 뜻
+  const reach = float(1).sub(out).add(coarse.sub(0.5).mul(0.7));
+  const body = smoothstep(0.08, 0.5, reach);
+  // 자갈 알갱이: 작은 점만 밝고 어둡게 갈린다는 뜻 (가까울 때만)
+  const near = float(1).sub(smoothstep(12, 60, dist));
+  const stone = smoothstep(0.55, 0.7, pebble).mul(near);
+  const base = mix(color(0x4a4036), color(0x6a5d4c), grit);
+  let rgb = mix(base, color(0x8c8578), stone.mul(0.8));
+  rgb = mix(rgb, color(0x3b4624), smoothstep(0.55, 0.9, out).mul(0.45));       // 바깥쪽은 풀 기운
+  m.colorNode = rgb;
+  m.opacityNode = body.mul(0.85).saturate();
+  return m;
+}
+
+/** 길쭉한 띠 하나: (x0,z0)→(x1,z1) 줄에서 바깥 방향(nx,nz)으로 폭 w 만큼 펼친다는 뜻 */
+function seamStrip(x0, z0, x1, z1, nx, nz, w) {
+  const len = Math.hypot(x1 - x0, z1 - z0);
+  const pos = [x0, 0, z0, x1, 0, z1, x0 + nx * w, 0, z0 + nz * w, x1 + nx * w, 0, z1 + nz * w];
+  const uvs = [0, 0, len, 0, 0, 1, len, 1];
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex([0, 2, 1, 1, 2, 3]);
+  const flip = (nx * (z1 - z0) - nz * (x1 - x0)) > 0;       // 위에서 봤을 때 앞면이 하늘을 보게 감는다는 뜻
+  if (flip) geo.setIndex([0, 1, 2, 1, 3, 2]);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** 이음새 따라 놓는 작은 돌: 깨진 이십면체를 눌러 만든 자갈·돌덩이라는 뜻 */
+function pebbleGeometry() {
+  const geo = new THREE.IcosahedronGeometry(1, 0);
+  const p = geo.getAttribute('position');
+  const col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const k = 0.75 + 0.35 * Math.abs(Math.sin(i * 12.9898 + p.getX(i) * 78.233));
+    p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.62, p.getZ(i) * k);
+  }
+  geo.computeVertexNormals();
+  for (let i = 0; i < p.count; i++) { const lit = 0.8 + 0.3 * (p.getY(i) + 0.6); col[i * 3] = lit; col[i * 3 + 1] = lit; col[i * 3 + 2] = lit * 0.96; }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return geo;
+}
+
+/**
+ * 이음새 자리 목록: 행각 기단 바깥(x=±64.7)·마당 북남 가장자리·행각 끝 마당 모서리라는 뜻.
+ * [시작 x, 시작 z, 끝 x, 끝 z, 바깥 방향 x, 바깥 방향 z] 줄이라는 뜻
+ */
+const SEAMS = [
+  [65, -13.2, 65, 99.2, 1, 0], [-65, -13.2, -65, 99.2, -1, 0],      // 행각 기단 바깥
+  [60, 99.2, 60, 130, 1, 0], [-60, 99.2, -60, 130, -1, 0],           // 문 앞 마당 옆
+  [60, -20, 60, -13.2, 1, 0], [-60, -20, -60, -13.2, -1, 0],         // 북쪽 마당 옆
+  [-60, -20, 60, -20, 0, -1], [-60, 130, 60, 130, 0, 1],             // 마당 북·남 끝
+];
+
 /** 틈에서 올라온 풀 포기 모양: 얇은 삼각 잎 여섯 장을 십자로 세운 것이라는 뜻 */
 function tuftGeometry() {
   const pos = [], col = [], idx = [];
@@ -130,6 +202,14 @@ function tuftSpots() {
   for (let i = 0; i < 12; i++) for (const s of [-1, 1]) line(s * 10, 49 + i * 4, s * 10, 49 + i * 4, 3, 0.55);   // 품계석 둘레
   line(-60, 118, 60, 118, 90, 0.8);          // 근정문 앞마당 가장자리
   for (let i = 0; i < 520; i++) spots.push([rng.range(-54, 54), 0, rng.range(-14, 96), rng.range(0.5, 1.1)]);   // 마당 군데군데
+  // 이음새 바깥 쪽: 돌 발치에 풀이 짙게 올라오고 바깥으로 성겨진다는 뜻
+  for (const [x0, z0, x1, z1, nx, nz] of SEAMS) {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    for (let i = 0; i < Math.round(len * 1.6); i++) {
+      const t = rng.next(), off = Math.pow(rng.next(), 1.6) * 3 + 0.12;
+      spots.push([x0 + (x1 - x0) * t + nx * off, 0, z0 + (z1 - z0) * t + nz * off, rng.range(0.9, 1.9)]);
+    }
+  }
   return spots.filter(([x, , z]) => !(Math.abs(x) < 3.2 && z > 8.5 && z < 71.5));
 }
 
@@ -142,6 +222,44 @@ export function nearDetail({ textures }) {
   wear.receiveShadow = true;
   wear.renderOrder = 2;
   g.add(wear);
+
+  // 이음새 자갈띠와 작은 돌. 지면(-0.05)보다 조금 위에 얹는다는 뜻
+  const seamMat = seamMaterial(textures);
+  for (const [x0, z0, x1, z1, nx, nz] of SEAMS) {
+    const strip = new THREE.Mesh(seamStrip(x0, z0, x1, z1, nx, nz, 3.2), seamMat);
+    strip.position.y = 0.012;
+    strip.receiveShadow = true;
+    strip.renderOrder = 2;
+    g.add(strip);
+  }
+  const rocks = [];
+  const rr = new Rng(91);
+  for (const [x0, z0, x1, z1, nx, nz] of SEAMS) {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    for (let i = 0; i < Math.round(len * 0.7); i++) {
+      const t = rr.next(), off = Math.pow(rr.next(), 1.4) * 2.8 + 0.2;
+      rocks.push([x0 + (x1 - x0) * t + nx * off, z0 + (z1 - z0) * t + nz * off, rr.range(0.06, 0.34) * (rr.next() < 0.1 ? 2.2 : 1)]);
+    }
+  }
+  const rockMesh = new THREE.InstancedMesh(pebbleGeometry(), new THREE.MeshStandardNodeMaterial({ roughness: 1, vertexColors: true, color: 0x8c8578 }), rocks.length);
+  {
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
+    const col = new THREE.Color();
+    rocks.forEach(([x, z, sc], i) => {
+      q.setFromEuler(new THREE.Euler(rr.range(-0.3, 0.3), rr.range(0, Math.PI * 2), rr.range(-0.3, 0.3)));
+      pv.set(x, 0.02 + sc * 0.2, z);
+      sv.set(sc * rr.range(0.9, 1.5), sc * rr.range(0.7, 1), sc * rr.range(0.9, 1.4));
+      m4.compose(pv, q, sv);
+      rockMesh.setMatrixAt(i, m4);
+      col.setHSL(rr.range(0.06, 0.1), rr.range(0.05, 0.14), rr.range(0.38, 0.62));
+      rockMesh.setColorAt(i, col);
+    });
+  }
+  rockMesh.instanceMatrix.needsUpdate = true;
+  rockMesh.receiveShadow = true;
+  rockMesh.frustumCulled = false;
+  rockMesh.name = 'seam-rocks';
+  g.add(rockMesh);
 
   const spots = tuftSpots();
   const inst = new THREE.InstancedMesh(tuftGeometry(), tuftMaterial(), spots.length);

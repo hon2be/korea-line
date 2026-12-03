@@ -41,7 +41,8 @@ function terrain({ nx, nz, wrap = false, sample, relief, rock, seed, tooth, mate
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < (wrap ? cols : cols - 1); i++) {
       const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1);
-      idx.push(a, c, b, b, c, d);
+      // 위에서 봤을 때 시계 반대로 감겨야 앞면이 하늘을 본다는 뜻. 예전엔 거꾸로라 산 안쪽 뒷면이 보였다
+      idx.push(a, b, c, b, d, c);
     }
   }
   // 이웃 칸과의 높이 차가 경사 상한을 넘으면 서로 끌어당겨 접힌 면·리본 조각을 없앤다는 뜻
