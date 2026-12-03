@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec4, mix, smoothstep, step, texture, length, positionWorld, cameraPosition,
-  attribute, uv, floor, fract, sin, cos, atan, hash as nodeHash,
+  attribute, uv, floor, fract, sin, cos, atan, dot, vec3, vertexColor, hash as nodeHash,
 } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Rng } from '../core/rng.js';
@@ -152,7 +152,7 @@ const merge = (list) => mergeGeometries(list.map((g) => (g.index ? g.toNonIndexe
 /** 소나무: 아래는 회갈색 갈라진 껍질, 위는 붉은 갈색. 가지 끝마다 납작한 잎 뭉치가 구름처럼 얹힌다는 뜻 */
 function pineModel(seed, lod) {
   const rng = new Rng(seed);
-  const barkLow = color(0x5a4a3d), barkHigh = color(0x7d543a), needle = color(0x3d6048);
+  const barkLow = color(0x58524b), barkHigh = color(0x6c5c4d), needle = color(0x3d6048);
   const parts = [];
   const H = rng.range(10, 13);
   const bend = rng.range(-1.6, 1.6);
@@ -170,13 +170,13 @@ function pineModel(seed, lod) {
     const tip = V(base.x + Math.cos(a) * off, base.y + rng.range(-0.2, 0.9), base.z + Math.sin(a) * off);
     const tone = needle.clone().multiplyScalar(rng.range(0.82, 1.22));
     // 가깝거나 중간 나무는 속 덩어리를 작게 두고 솔잎 부채 카드를 바깥으로 펼친다는 뜻
-    const core = lod >= 1 ? 0.34 : 1;
+    const core = lod >= 1 ? 0.3 : 1;
     parts.push(clump({
       x: tip.x, y: tip.y, z: tip.z, rx: w * 1.35 * core, ry: w * 0.62 * core, rz: w * 1.35 * core,
-      tone: lod >= 1 ? tone.clone().multiplyScalar(0.7) : tone, seed: seed * 7 + k,
-      detail: lod >= 1 ? 1 : 0, bump: [0.3, 0.3, 0.3][lod], spike: lod === 2 ? 0.2 : 0,
+      tone: lod >= 1 ? tone.clone().multiplyScalar(0.55) : tone, seed: seed * 7 + k,
+      detail: 0, bump: [0.3, 0.3, 0.3][lod], spike: lod === 2 ? 0.2 : 0,
     }));
-    if (lod >= 1) parts.push(leafCards({ x: tip.x, y: tip.y, z: tip.z, rx: w * 1.35, ry: w * 0.62, rz: w * 1.35, count: lod === 2 ? 56 : 18, size: w * (lod === 2 ? 0.56 : 0.8), tone, seed: seed * 13 + k, needle: true }));
+    if (lod >= 1) parts.push(leafCards({ x: tip.x, y: tip.y, z: tip.z, rx: w * 1.35, ry: w * 0.62, rz: w * 1.35, count: lod === 2 ? 56 : 20, size: w * (lod === 2 ? 0.56 : 0.8), tone, seed: seed * 13 + k, needle: true }));
     // 가까운 나무만 가지를 휜 곡선으로 뻗는다는 뜻
     if (lod === 2 && k > 1) {
       const mid = V(base.x + (tip.x - base.x) * 0.5, base.y + (tip.y - base.y) * 0.5 - 0.35, base.z + (tip.z - base.z) * 0.5);
@@ -187,9 +187,9 @@ function pineModel(seed, lod) {
 }
 
 /** 활엽수: 굵은 줄기가 갈라지고 작은 잎덩이 여럿이 둥글게 모여 꽃양배추 같은 수관을 이룬다는 뜻 */
-function broadleafModel(seed, lod, { spread, trunkH, tone, blobs }) {
+function broadleafModel(seed, lod, { spread, trunkH, tone, blobs }, smooth = true) {
   const rng = new Rng(seed);
-  const bark = color(0x6a5a4a);
+  const bark = color(0x625b53);
   const parts = [];
   const lean = rng.range(-0.5, 0.5);
   const fork = V(lean, trunkH, 0);
@@ -215,12 +215,12 @@ function broadleafModel(seed, lod, { spread, trunkH, tone, blobs }) {
     const blobTone = tone.clone().multiplyScalar(rng.range(0.8, 1.2)).offsetHSL(rng.range(-0.02, 0.02), 0, 0);
     const cx = Math.cos(a) * ring + lean, cz = Math.sin(a) * ring;
     // 가깝거나 중간 나무는 속 덩어리를 작게 두고 잎 카드로 윤곽을 풀어 준다는 뜻
-    const core = lod === 2 ? 0.42 : lod === 1 ? 0.5 : 1;
+    const core = lod === 2 ? 0.32 : lod === 1 ? 0.4 : 1;
     parts.push(clump({
       x: cx, y: h, z: cz, rx: r * core, ry: r * 0.8 * core, rz: r * core,
-      tone: lod >= 1 ? blobTone.clone().multiplyScalar(0.6) : blobTone, seed: seed * 11 + k, detail: lod === 0 ? 0 : 1, bump: [0.25, 0.3, 0.3][lod],     // 잎 카드 속 덩어리는 그늘진 안쪽처럼 어둡게 둔다는 뜻
+      tone: lod >= 1 ? blobTone.clone().multiplyScalar(0.45) : blobTone, seed: seed * 11 + k, detail: lod === 0 && smooth ? 1 : 0, bump: [0.25, 0.3, 0.3][lod],     // 잎 카드 속 덩어리는 그늘진 안쪽처럼 어둡게 둔다는 뜻
     }));
-    if (lod >= 1) parts.push(leafCards({ x: cx, y: h, z: cz, rx: r, ry: r * 0.8, rz: r, count: lod === 2 ? 26 : 12, size: r * (lod === 2 ? 0.5 : 0.62), tone: blobTone, seed: seed * 17 + k }));
+    if (lod >= 1) parts.push(leafCards({ x: cx, y: h, z: cz, rx: r, ry: r * 0.8, rz: r, count: lod === 2 ? 32 : 16, size: r * (lod === 2 ? 0.5 : 0.62), tone: blobTone, seed: seed * 17 + k }));
   }
   return merge(parts);
 }
@@ -229,7 +229,7 @@ function broadleafModel(seed, lod, { spread, trunkH, tone, blobs }) {
  * 잎 카드 알파: 칸마다 기울어진 타원 잎 하나씩 놓고, 카드 가장자리로 갈수록 빈 칸을 늘린다는 뜻.
  * 칸 격자가 티 나지 않게 서로 어긋난 두 겹을 겹친다
  */
-function leafAlpha(q) {
+function leafAlpha(q, k = 1) {
   const layer = (grid, shift, salt) => {
     const g = q.mul(grid).add(shift);
     const id = floor(g), f = fract(g).sub(0.5);
@@ -242,11 +242,11 @@ function leafAlpha(q) {
     const inside = float(1).sub(lx.div(0.56).pow(2).add(ly.div(0.27).pow(2)));
     return { inside, h2 };
   };
-  const a = layer(8, vec2(0, 0), 3), b = layer(6, vec2(0.37, 0.61), 17);
+  const a = layer(8 * k, vec2(0, 0), 3), b = layer(6 * k, vec2(0.37, 0.61), 17);
   const rim = float(1).sub(length(q.sub(0.5)).mul(2));          // 가운데 1, 가장자리 0
   const keep = (h2) => step(h2, rim.mul(1.5).add(0.25));        // 가장자리 칸은 일부러 비운다
   const cover = a.inside.mul(keep(a.h2)).max(b.inside.mul(keep(b.h2)).mul(0.9));
-  return smoothstep(0.0, 0.22, cover);
+  return smoothstep(0.0, 0.4, cover);                            // 가장자리를 넓게 풀어 알파투커버리지가 도트 대신 그라데이션이 되게 한다는 뜻
 }
 
 /** 솔잎 뭉치 알파: 가운데서 사방으로 뻗는 가는 가닥이 길이도 굵기도 제각각인 별 모양이라는 뜻 */
@@ -266,7 +266,7 @@ function needleAlpha(q) {
  * 잎·솔잎 카드는 uv 로 알파를 오려 낸다. 가장자리는 MSAA 알파투커버리지, 그림자는 마스크로 오린다
  */
 function treeMaterial(textures) {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0, vertexColors: true });
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 });
   const tex = texture(textures.noise);
   const p = positionWorld;
   const dist = length(p.sub(cameraPosition));
@@ -285,17 +285,28 @@ function treeMaterial(textures) {
   const barkNear = mix(float(1), bark, float(1).sub(smoothstep(30, 120, dist)));
   const foliage = mix(float(1), mix(float(0.74), float(1.22), leaf), near);
   const tone = mix(foliage, barkNear, isBark).mul(mix(float(1), mix(float(0.86), float(1.14), lump), mid));
-  m.colorNode = vec4(tone, tone, tone, 1);
+  // 정점색은 직접 읽는다는 뜻. 수피만 채도를 빼고 푸른 쪽으로 눌러서, 주황빛 저녁 햇빛을 받아도 갈회색으로 읽히게 한다는 뜻
+  const vc = vertexColor().rgb;
+  const luma = dot(vc, vec3(0.299, 0.587, 0.114));
+  const barkRgb = mix(vc, vec3(luma, luma, luma), 0.8).mul(vec3(0.88, 1.0, 0.98));
+  // 멀어질수록 잎 색을 숲 초록 쪽으로 당긴다는 뜻 (저녁빛에 주황 덩어리로 뜨는 걸 막는다)
+  const leafRgb = vc.mul(mix(vec3(1, 1, 1), vec3(0.8, 1.05, 0.9), smoothstep(150, 420, dist)));
+  const base = mix(leafRgb, barkRgb, isBark);
+  m.colorNode = vec4(base.mul(tone), 1);
 
-  // 멀리서는 잎 무늬가 한 픽셀보다 작아 지글거리니, 거리에 따라 둥근 잎무리 원판으로 바꾼다는 뜻
-  const disk = smoothstep(1.0, 0.72, length(uv().sub(0.5)).mul(2));
-  const farMix = smoothstep(70, 170, dist);
-  const cardAlpha = mix(float(1), mix(leafAlpha(uv()), disk, farMix), isLeaf);
-  const alpha = mix(cardAlpha, mix(needleAlpha(uv()), disk, farMix), isNeedle);
+  // 멀리서는 잎 무늬가 한 픽셀보다 작아 도트로 지글거리니, 거리에 따라 잎을 키운 무늬로 바꾸고 더 멀면 잎무리 원판에 섞는다는 뜻
+  const q = uv();
+  const disk = smoothstep(1.0, 0.5, length(q.sub(0.5)).mul(2));
+  const coarse = leafAlpha(q, 0.5);
+  const leafy = mix(leafAlpha(q, 1), coarse, smoothstep(40, 110, dist));
+  const leafFar = mix(leafy, disk.mul(float(0.5).add(coarse.mul(0.5))), smoothstep(150, 330, dist));
+  const needleFar = mix(needleAlpha(q), disk, smoothstep(90, 260, dist).mul(0.7));
+  const cardAlpha = mix(float(1), leafFar, isLeaf);
+  const alpha = mix(cardAlpha, needleFar, isNeedle);
   m.opacityNode = alpha;
-  m.alphaTest = 0.5;
+  m.alphaTest = 0.4;
   m.alphaToCoverage = true;
-  m.maskShadowNode = alpha.greaterThan(0.5);
+  m.maskShadowNode = alpha.greaterThan(0.4);
   m.shadowSide = THREE.DoubleSide;     // 카드는 한 면뿐이라 그림자는 양면으로 그린다는 뜻
   return m;
 }
@@ -332,7 +343,7 @@ function scatter({ seed, count, inner, outer, density, keepOut, spacing, centerB
 
 /**
  * 조정 바깥 숲과 행각 뒤 나무. keepOut 은 건물·마당 자리라는 뜻.
- * 원점에서 125m 안은 상세 모델(그림자 O), 320m 까지는 중간 모델(그림자 X), 그 밖은 단순 모델이다
+ * 원점에서 112m 안은 상세 모델(그림자 O), 320m 까지는 중간 모델(그림자 X), 그 밖은 단순 모델이다
  */
 export function buildTrees({ textures, keepOut }) {
   const group = new THREE.Group();
@@ -363,8 +374,8 @@ export function buildTrees({ textures, keepOut }) {
 
   const kinds = [
     { name: 'pine', make: (s, l) => pineModel(s, l), tint: [0x2d4a3a, 0x365540, 0x2a4437] },
-    { name: 'zelkova', make: (s, l) => broadleafModel(s, l, { spread: 14, trunkH: 4.5, blobs: 18, tone: color(0x56653a) }), tint: [0x56653a, 0x676a38, 0x4a5e38, 0x6c6336, 0x56653a] },
-    { name: 'sophora', make: (s, l) => broadleafModel(s, l, { spread: 10, trunkH: 3.8, blobs: 14, tone: color(0x3d5532) }), tint: [0x3d5532, 0x486036, 0x4f6538] },
+    { name: 'zelkova', make: (s, l, sm) => broadleafModel(s, l, { spread: 14, trunkH: 4.5, blobs: 18, tone: color(0x4b6a38) }, sm), tint: [0x4b6a38, 0x53703a, 0x446434, 0x58693a, 0x4b6a38] },
+    { name: 'sophora', make: (s, l, sm) => broadleafModel(s, l, { spread: 10, trunkH: 3.8, blobs: 14, tone: color(0x3b5a34) }, sm), tint: [0x3b5a34, 0x436236, 0x486738] },
   ];
   // 종류는 난수와 숲 구역 노이즈를 섞어 정한다는 뜻. 소나무 숲·활엽수 숲이 덩어리로 갈린다
   const kindOf = (p) => {
@@ -373,43 +384,53 @@ export function buildTrees({ textures, keepOut }) {
     return t < 0.46 ? 0 : t < 0.74 ? 1 : 2;
   };
 
-  const build = (pts, lod, shadow) => {
+  // 원점 둘레를 부채꼴로 나눠 메시를 따로 만든다는 뜻. 그래야 화면·그림자 단 밖의 나무를 통째로 건너뛰어 삼각형이 준다
+  const SECTORS = 8;
+  const sectorOf = (x, z) => Math.min(SECTORS - 1, Math.floor(((Math.atan2(z, x) + Math.PI) / (Math.PI * 2)) * SECTORS));
+  const build = (pts, lod, shadow, smooth = true, label = null) => {
     const variants = lod === 0 ? 1 : 2;
     kinds.forEach((k, ki) => {
       const mine = pts.filter((p) => kindOf(p) === ki);
       for (let v = 0; v < variants; v++) {
         const list = mine.filter((_, i) => i % variants === v);
         if (!list.length) continue;
-        const inst = new THREE.InstancedMesh(k.make(31 + v * 17 + ki * 5, lod), material, list.length);
+        const geo = k.make(31 + v * 17 + ki * 5, lod, smooth);     // 지오메트리는 부채꼴끼리 나눠 쓴다는 뜻
         const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pos = new THREE.Vector3();
         const rng = new Rng(900 + v + lod * 7 + ki);
         const c = new THREE.Color();
-        list.forEach((p, i) => {
+        const slots = list.map((p) => {
           const sc = rng.range(0.6, 1.5) * (lod ? 1 : rng.range(0.9, 1.5));
           q.setFromEuler(new THREE.Euler(rng.range(-0.07, 0.07), rng.range(0, Math.PI * 2), rng.range(-0.07, 0.07), 'YXZ'));
           pos.set(p[0], 0, p[1]);
           s.set(sc * rng.range(0.85, 1.2), sc * rng.range(0.85, 1.25), sc * rng.range(0.85, 1.2));
           m4.compose(pos, q, s);
-          inst.setMatrixAt(i, m4);
           // 정점색에 곱해지는 값이라 1 근처로 두고, 나무마다 톤만 달라지게 한다는 뜻
           const t = new THREE.Color(rng.pick(k.tint)), base = new THREE.Color(k.tint[0]);
           c.set(t.r / base.r, t.g / base.g, t.b / base.b).multiplyScalar(rng.range(0.88, 1.12));
-          inst.setColorAt(i, c);
+          return { m: m4.clone(), c: c.clone(), sec: sectorOf(p[0], p[1]) };
         });
-        inst.instanceMatrix.needsUpdate = true;
-        inst.castShadow = shadow;
-        inst.receiveShadow = false;
-        inst.frustumCulled = false;
-        inst.name = `${['far', 'mid', 'near'][lod]}-${k.name}-${v}`;
-        group.add(inst);
+        for (let sec = 0; sec < SECTORS; sec++) {
+          const mineSec = slots.filter((o) => o.sec === sec);
+          if (!mineSec.length) continue;
+          const inst = new THREE.InstancedMesh(geo, material, mineSec.length);
+          mineSec.forEach((o, i) => { inst.setMatrixAt(i, o.m); inst.setColorAt(i, o.c); });
+          inst.instanceMatrix.needsUpdate = true;
+          inst.computeBoundingSphere();
+          inst.castShadow = shadow;
+          inst.receiveShadow = false;
+          inst.name = `${label ?? ['far', 'mid', 'near'][lod]}-${k.name}-${v}-s${sec}`;
+          group.add(inst);
+        }
       }
     });
   };
-  const close = nearPts.filter((p) => Math.hypot(p[0], p[1]) < 125);
-  const middle = nearPts.filter((p) => Math.hypot(p[0], p[1]) >= 125);
+  const close = nearPts.filter((p) => Math.hypot(p[0], p[1]) < 112);
+  const middle = nearPts.filter((p) => Math.hypot(p[0], p[1]) >= 112);
   build(close, 2, true);
   build(middle, 1, false);
-  build(farPts, 0, false);
+  // 320~600m 는 둥글게 다듬은 덩어리, 그 밖은 가장 단순한 덩어리라는 뜻
+  build(farPts.filter((p) => Math.hypot(p[0], p[1]) < 600), 0, false, true);
+  build(farPts.filter((p) => Math.hypot(p[0], p[1]) >= 600), 0, false, false, 'far2');
   group.userData.count = nearPts.length + farPts.length;
   return group;
 }
