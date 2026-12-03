@@ -29,7 +29,7 @@ export function colorize(g, fn) {
 }
 
 const bevelCache = new Map();
-/** 모서리를 깎은 상자(베벨). 같은 크기는 한 번만 만든다는 뜻 */
+/** 모서리를 깎은 상자(베벨). 같은 크기는 원본을 한 번만 만들고, 돌려줄 땐 복제본이라는 뜻 */
 export function bevelGeo(w, h, d, b = 0.025) {
   const r = Math.min(b, w / 2.05, h / 2.05, d / 2.05);
   const key = [w, h, d, r].map((v) => v.toFixed(3)).join();
@@ -39,7 +39,8 @@ export function bevelGeo(w, h, d, b = 0.025) {
     g.deleteAttribute('uv');
     bevelCache.set(key, g);
   }
-  return g;
+  // 호출하는 쪽이 applyMatrix4 로 옮겨 쓰니까 원본을 주면 캐시가 밀려서 상자가 하늘에 뜬다는 뜻
+  return g.clone();
 }
 
 /** 윤곽(Shape)을 두께만큼 밀어낸 판. 모서리는 베벨, 가운데를 원점에 맞춘다는 뜻 */
