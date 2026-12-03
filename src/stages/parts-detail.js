@@ -17,6 +17,22 @@ export function prep(g) {
   return g.index ? g.toNonIndexed() : g;
 }
 
+/**
+ * 위치와 면 방향으로 미터 단위 uv 를 쓴다는 뜻. 법선이 가장 큰 축을 버리고 나머지 두 좌표(미터)에 scale 을 곱한다.
+ * 행렬을 적용한 뒤 합치기 전에 불러야 부재 크기와 상관없이 텍셀 밀도가 같다
+ */
+export function boxMetricUV(g, scale = 1) {
+  const p = g.attributes.position, n = g.attributes.normal;
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+    const [a, b] = ax >= ay && ax >= az ? [p.getZ(i), p.getY(i)] : ay >= az ? [p.getX(i), p.getZ(i)] : [p.getX(i), p.getY(i)];
+    uv[i * 2] = a * scale; uv[i * 2 + 1] = b * scale;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
 /** 정점 위치로 색을 정한다는 뜻. fn(x, y, z) 는 색 hex 를 돌려준다 */
 export function colorize(g, fn) {
   const p = g.attributes.position, n = p.count, arr = new Float32Array(n * 3), c = new THREE.Color();
@@ -28,15 +44,28 @@ export function colorize(g, fn) {
   return g;
 }
 
+/** 정점마다 밝기 0~1 을 회색으로 넣는다는 뜻. 접합부 어둡기(AO) 자리이고, 재질이 이 값을 곱해 쓴다 */
+export function aoPaint(g, fn) {
+  const p = g.attributes.position, n = p.count, arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const v = typeof fn === 'function' ? fn(p.getX(i), p.getY(i), p.getZ(i)) : fn; arr[i * 3] = arr[i * 3 + 1] = arr[i * 3 + 2] = v; }
+  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  return g;
+}
+
 const bevelCache = new Map();
 /** 모서리를 깎은 상자(베벨). 같은 크기는 원본을 한 번만 만들고, 돌려줄 땐 복제본이라는 뜻 */
-export function bevelGeo(w, h, d, b = 0.025) {
+export function bevelGeo(w, h, d, b = 0.025, { keepUV = false } = {}) {
   const r = Math.min(b, w / 2.05, h / 2.05, d / 2.05);
-  const key = [w, h, d, r].map((v) => v.toFixed(3)).join();
+  const key = [w, h, d, r].map((v) => v.toFixed(3)).join() + (keepUV ? 'u' : '');
   let g = bevelCache.get(key);
   if (!g) {
     g = new RoundedBoxGeometry(w, h, d, 1, r);
-    g.deleteAttribute('uv');
+    if (keepUV) {
+      // 미터 uv 에 0.5 를 더해 1m 상자 윗면이 정확히 0~1 이 되게 한다는 뜻 (돌 한 장 = 그림 한 장)
+      boxMetricUV(g, 1);
+      const t = g.attributes.uv;
+      for (let i = 0; i < t.count; i++) t.setXY(i, t.getX(i) + 0.5, t.getY(i) + 0.5);
+    } else g.deleteAttribute('uv');
     bevelCache.set(key, g);
   }
   // 호출하는 쪽이 applyMatrix4 로 옮겨 쓰니까 원본을 주면 캐시가 밀려서 상자가 하늘에 뜬다는 뜻
@@ -51,46 +80,65 @@ export function extrudeShape(shape, depth, bevel = 0.02, seg = 6) {
 }
 
 // ---------- 공포 상세형 ----------
-const C = { dark: 0x1b3a35, dark2: 0x24473f, red: 0xa5362a, green: 0x2f8f6f, blue: 0x2a5390 };
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /**
- * 공포 상세형. 주두는 나팔(윗면이 넓다), 살미는 끝이 위로 휘어 올라가는 곡선 윤곽(앙서),
- * 첨차는 양끝을 둥글게 깎고, 소로는 베벨 상자라는 뜻. +z 가 바깥, 좌표 규칙은 단순형과 같다
+ * 공포 상세형. 주두는 윗면이 넓은 나팔, 살미는 끝이 쇠서(소 혓바닥)처럼 앞으로 내밀며 들리는 곡선 윤곽,
+ * 끝에는 단마다 연꽃잎 판이나 연봉(연꽃 봉오리)을 붙인다. 첨차는 양끝을 둥글게, 소로는 베벨 상자라는 뜻.
+ * 부재가 만나는 자리는 정점 밝기(color)를 낮춰 관통한 블록처럼 안 보이게 한다. +z 가 바깥, 좌표 규칙은 단순형과 같다
  */
 export function gongpoDetailGeo(tiers = 4) {
   const parts = [];
-  const put = (g, fn, m) => { if (m) g.applyMatrix4(m); parts.push(colorize(prep(g), fn)); };
-  const jd = new THREE.LatheGeometry([[0, 0], [0.2, 0], [0.22, 0.09], [0.29, 0.17], [0.35, 0.26], [0.36, 0.3], [0, 0.3]].map(([x, y]) => new THREE.Vector2(x, y)), 8);
+  const put = (g, fn, m) => { if (m) g.applyMatrix4(m); parts.push(aoPaint(prep(g), fn)); };
+  // 주두: 아래 굽 → 잘록한 목 → 윗면이 넓게 퍼지는 나팔
+  const jd = new THREE.LatheGeometry([[0, 0], [0.25, 0], [0.27, 0.05], [0.22, 0.09], [0.2, 0.14], [0.26, 0.18], [0.37, 0.23], [0.45, 0.28], [0.47, 0.3], [0, 0.3]].map(([x, y]) => new THREE.Vector2(x, y)), 8);
   jd.rotateY(Math.PI / 8);
-  put(jd, C.dark);
+  put(jd, (x, y) => 0.6 + 0.4 * sstep(0.02, 0.16, y));
   for (let t = 0; t < tiers; t++) {
     const y = 0.3 + t * 0.42, L = 0.9 + 0.62 * t, half = 0.4 + 0.1 * t;
-    const tipColor = t % 2 ? C.green : C.red;
-    // 살미: 옆모습(z,y) 윤곽을 그려 x 방향으로 민다. 아랫변이 끝에서 휘어 올라가며 위로 들린다
+    // 살미: 옆모습(z,y) 윤곽을 그려 x 방향으로 민다. 끝이 쇠서처럼 아래로 볼록하게 내밀며 위로 들린다
     const sm = new THREE.Shape();
-    sm.moveTo(-0.4, 0); sm.lineTo(L - 0.55, 0);
-    sm.quadraticCurveTo(L - 0.08, 0, L + 0.07, 0.22);
-    sm.lineTo(L + 0.1, 0.4);
-    sm.quadraticCurveTo(L - 0.2, 0.27, L - 0.5, 0.2);
-    sm.lineTo(-0.4, 0.2); sm.closePath();
-    const g1 = extrudeShape(sm, 0.17, 0.02);
+    sm.moveTo(-0.4, 0); sm.lineTo(L - 0.8, 0);
+    sm.quadraticCurveTo(L - 0.3, 0, L - 0.02, 0.05);
+    sm.quadraticCurveTo(L + 0.22, 0.08, L + 0.24, 0.27);
+    sm.quadraticCurveTo(L + 0.24, 0.36, L + 0.12, 0.37);
+    sm.quadraticCurveTo(L + 0.0, 0.36, L - 0.06, 0.3);
+    sm.lineTo(L - 0.12, 0.2); sm.lineTo(L - 0.3, 0.2); sm.lineTo(-0.4, 0.2); sm.closePath();
+    const g1 = extrudeShape(sm, 0.17, 0.02, 4);
     g1.applyMatrix4(new THREE.Matrix4().makeRotationY(-Math.PI / 2));
-    put(g1, (x, yy, z) => (z > L - 0.4 ? tipColor : C.dark2), mx(0, y, 0));
+    // 뿌리는 주두 속이라 어둡고, 첨차 밑(윗변 가까이)도 어둡게
+    put(g1, (x, yy, z) => {
+      const joint = sstep(L - 0.4, L - 0.3, z) * (1 - sstep(L - 0.12, L - 0.04, z)) * sstep(y + 0.1, y + 0.2, yy);
+      return (0.68 + 0.32 * sstep(0.2, 0.75, z)) * (1 - 0.5 * joint);
+    }, mx(0, y, 0));
     // 첨차: 위쪽은 평평하고 양끝 아래 모서리를 둥글게 깎는다
     const mk = (hf) => {
       const s = new THREE.Shape();
       s.moveTo(-hf + 0.13, 0); s.lineTo(hf - 0.13, 0);
       s.quadraticCurveTo(hf, 0, hf, 0.12); s.lineTo(hf, 0.2); s.lineTo(-hf, 0.2); s.lineTo(-hf, 0.12);
       s.quadraticCurveTo(-hf, 0, -hf + 0.13, 0);
-      return extrudeShape(s, 0.16, 0.02);
+      return extrudeShape(s, 0.16, 0.02, 4);
     };
-    put(mk(half), t % 2 ? C.blue : C.dark, mx(0, y + 0.2, L - 0.18));
-    put(mk(half - 0.1), C.dark, mx(0, y + 0.2, 0.12));
-    // 소로: 첨차 끝 위에 앉는 작은 받침 (모서리를 깎은 상자)
-    for (const s of [-1, 1]) put(bevelGeo(0.28, 0.2, 0.28, 0.035), C.dark2, mx(s * (half - 0.14), y + 0.5, L - 0.18));
+    const chaAo = (x, yy) => (0.55 + 0.45 * sstep(y + 0.2, y + 0.33, yy)) * (0.8 + 0.2 * sstep(0.1, 0.3, Math.abs(half - Math.abs(x))));
+    put(mk(half), chaAo, mx(0, y + 0.2, L - 0.18));
+    put(mk(half - 0.1), chaAo, mx(0, y + 0.2, 0.12));
+    // 소로: 첨차 끝 위에 앉는 작은 받침 (아래 모서리는 접합부라 어둡다)
+    for (const s of [-1, 1]) put(bevelGeo(0.28, 0.2, 0.28, 0.035), (x, yy) => 0.5 + 0.5 * sstep(y + 0.4, y + 0.54, yy), mx(s * (half - 0.14), y + 0.5, L - 0.18));
+    if (t % 2 === 0) {
+      // 연꽃잎 판: 쇠서 코 앞면에 붙는 뾰족한 잎 윤곽
+      const pt = new THREE.Shape();
+      pt.moveTo(0, 0); pt.quadraticCurveTo(0.13, 0.02, 0.11, 0.12); pt.quadraticCurveTo(0.09, 0.2, 0, 0.26);
+      pt.quadraticCurveTo(-0.09, 0.2, -0.11, 0.12); pt.quadraticCurveTo(-0.13, 0.02, 0, 0);
+      put(extrudeShape(pt, 0.05, 0.01), 1, mx(0, y + 0.15, L + 0.18));
+    } else {
+      // 연봉: 앞으로 뻗는 연꽃 봉오리
+      const bud = new THREE.LatheGeometry([[0, 0], [0.05, 0], [0.085, 0.04], [0.09, 0.09], [0.06, 0.15], [0, 0.22]].map(([x, yy]) => new THREE.Vector2(x, yy)), 8);
+      bud.rotateX(Math.PI / 2);
+      put(bud, 1, mx(0, y + 0.22, L + 0.12));
+    }
   }
   const topY = 0.3 + tiers * 0.42;
-  put(bevelGeo(0.5, 0.2, 0.5, 0.03), C.dark, mx(0, topY + 0.1, 0.9 + 0.62 * (tiers - 1) - 0.18));
+  put(bevelGeo(0.5, 0.2, 0.5, 0.03), (x, yy) => 0.55 + 0.45 * sstep(topY, topY + 0.14, yy), mx(0, topY + 0.1, 0.9 + 0.62 * (tiers - 1) - 0.18));
   const m = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());
   return m;
@@ -99,26 +147,62 @@ export function gongpoDetailGeo(tiers = 4) {
 // ---------- 서수·난간·품계석 ----------
 const ptsOf = (a) => a.map(([x, y]) => new THREE.Vector2(x, y));
 
-/** 서수(해치) 상세형: 옆모습 윤곽(갈기·이마·주둥이·가슴)을 압출하고 엉덩이·귀·갈기·눈을 덧붙인다는 뜻 */
+/** 두 점 사이를 잇는 가는 원뿔대(휜 뿔 같은 걸 마디로 이어 만든다는 뜻) */
+const taper = (a, b, r0, r1, seg = 6) => {
+  const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b), d = vb.clone().sub(va), len = d.length();
+  const g = new THREE.CylinderGeometry(r1, r0, len, seg);
+  g.applyMatrix4(new THREE.Matrix4().compose(va.clone().add(vb).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1)));
+  return g;
+};
+
+/**
+ * 서수(해치) 상세형: 옆모습 윤곽을 압출하되 이마·눈썹 턱·콧날·입 가름선(홈)·턱을 윤곽에 넣고,
+ * 목에서 등까지 불꽃 모양 갈기 판, 휜 뿔, 눈·눈썹·귀·앞발·꼬리, 연꽃 받침을 덧붙인다는 뜻. +z 가 앞
+ */
 export function seosuDetailGeo() {
   const parts = [];
   const put = (g, m) => { if (m) g.applyMatrix4(m); parts.push(prep(g)); };
   const s = new THREE.Shape();
-  const P = [[-0.34, 0.02], [-0.37, 0.16], [-0.3, 0.3], [-0.16, 0.36], [0.0, 0.37], [0.08, 0.44], [0.13, 0.6], [0.2, 0.72], [0.31, 0.74], [0.39, 0.66], [0.43, 0.57], [0.48, 0.5], [0.46, 0.43], [0.36, 0.42], [0.3, 0.36], [0.28, 0.2], [0.33, 0.1], [0.34, 0.0]];
+  // 뒤에서 시작해 등 → 목 → 이마 → 눈썹 → 콧등 → 입 가름선 → 턱 → 가슴 순서
+  const P = [[-0.34, 0.02], [-0.37, 0.16], [-0.3, 0.3], [-0.16, 0.36], [0.0, 0.38], [0.07, 0.46], [0.11, 0.58], [0.17, 0.68],
+    [0.26, 0.735], [0.35, 0.72], [0.4, 0.68], [0.38, 0.635], [0.42, 0.6], [0.48, 0.56], [0.52, 0.52], [0.515, 0.475], [0.49, 0.45],
+    [0.37, 0.435], [0.37, 0.37], [0.47, 0.375], [0.46, 0.33], [0.4, 0.3], [0.31, 0.3], [0.28, 0.2], [0.33, 0.1], [0.34, 0.0]];
   s.moveTo(P[0][0], P[0][1]);
   P.slice(1).forEach(([x, y]) => s.lineTo(x, y));
   s.closePath();
-  const body = extrudeShape(s, 0.2, 0.04);
+  const body = extrudeShape(s, 0.2, 0.015);
   body.applyMatrix4(new THREE.Matrix4().makeRotationY(-Math.PI / 2));
   put(body);
+  // 갈기: 목~등 선을 따라 불꽃이 뒤로 말리는 판 (끝이 뾰족하게 뒤로 감긴다)
+  const S = [[-0.24, 0.33], [-0.14, 0.375], [-0.04, 0.395], [0.04, 0.43], [0.09, 0.52], [0.12, 0.62], [0.17, 0.7]];
+  const mane = new THREE.Shape();
+  mane.moveTo(S[0][0], S[0][1] - 0.06);
+  mane.lineTo(S[0][0], S[0][1]);
+  for (let i = 0; i < S.length - 1; i++) {
+    const [ax, ay] = S[i], [bx, by] = S[i + 1];
+    const tl = Math.hypot(bx - ax, by - ay), tx = (bx - ax) / tl, ty = (by - ay) / tl, nx = -ty, ny = tx;
+    const mx_ = (ax + bx) / 2, my_ = (ay + by) / 2;
+    mane.quadraticCurveTo(ax + nx * 0.17, ay + ny * 0.17, mx_ + nx * 0.16 - tx * 0.06, my_ + ny * 0.16 - ty * 0.06);
+    mane.quadraticCurveTo(mx_ + nx * 0.05 + tx * 0.02, my_ + ny * 0.05 + ty * 0.02, bx, by);
+  }
+  mane.lineTo(S[S.length - 1][0] - 0.03, S[S.length - 1][1] - 0.1);
+  mane.closePath();
+  const mg = extrudeShape(mane, 0.07, 0.012, 5);
+  mg.applyMatrix4(new THREE.Matrix4().makeRotationY(-Math.PI / 2));
+  put(mg);
   const sp = (r, x, y, z, sx = 1, sy = 1, sz = 1) => put(new THREE.SphereGeometry(r, 8, 6), mx(x, y, z, 0, 0, 0, sx, sy, sz));
   sp(0.15, 0.1, 0.2, -0.14, 0.9, 1, 1.15); sp(0.15, -0.1, 0.2, -0.14, 0.9, 1, 1.15);   // 엉덩이
-  sp(0.035, 0.1, 0.62, 0.34); sp(0.035, -0.1, 0.62, 0.34);                              // 눈
   for (const sx of [-1, 1]) {
-    put(new THREE.ConeGeometry(0.045, 0.12, 5), mx(sx * 0.1, 0.78, 0.2));              // 귀
+    sp(0.05, sx * 0.105, 0.645, 0.3, 0.8, 1, 1.1);                                     // 눈
+    put(new THREE.CapsuleGeometry(0.022, 0.1, 3, 6), mx(sx * 0.1, 0.7, 0.3, Math.PI / 2 + 0.25, 0, sx * 0.3));   // 눈썹
+    sp(0.017, sx * 0.07, 0.535, 0.505);                                                // 콧구멍
+    put(new THREE.ConeGeometry(0.045, 0.12, 5), mx(sx * 0.1, 0.78, 0.1, -0.3, 0, sx * 0.25));   // 귀
     put(bevelGeo(0.09, 0.3, 0.12, 0.02), mx(sx * 0.1, 0.14, 0.32));                     // 앞다리
+    sp(0.065, sx * 0.1, 0.02, 0.37, 1, 0.55, 1.5);                                     // 앞발
   }
-  for (let i = 0; i < 4; i++) put(new THREE.ConeGeometry(0.05, 0.14, 5), mx(0, 0.48 + i * 0.07, 0.04 + i * 0.05, 0.5, 0, 0));   // 갈기
+  // 뿔: 이마에서 앞위로 휘어 오르는 마디 세 개
+  const horn = [[0, 0.72, 0.2], [0, 0.82, 0.22], [0, 0.9, 0.27], [0, 0.95, 0.35]];
+  for (let i = 0; i < 3; i++) put(taper(horn[i], horn[i + 1], 0.04 - i * 0.012, 0.028 - i * 0.012));
   put(new THREE.ConeGeometry(0.06, 0.2, 5), mx(0, 0.22, -0.4, -1.1, 0, 0));          // 꼬리
   const lotus = new THREE.LatheGeometry(ptsOf([[0, -0.14], [0.27, -0.14], [0.3, -0.08], [0.22, 0.0], [0.26, 0.04], [0.0, 0.06]]), 14);
   put(lotus);
@@ -162,16 +246,22 @@ export function pumgyeShapeGeo() {
   return g;
 }
 
-/** 봉황 양각 판(날개 편 새의 윤곽을 납작하게 민 것)이라는 뜻 */
+/**
+ * 봉황 양각 판: 위에서 본 날개 편 새 윤곽을 납작하게 민 것이라는 뜻. 머리(볏)가 +y, 꼬리깃 셋이 -y 쪽이고
+ * 날개는 깃 끝 네 갈래로 뒤로 젖힌다. 한쪽 윤곽을 그려 좌우로 맞춰 합친다. 눕히면 머리가 -z 를 본다
+ */
 export function bonghwangGeo() {
+  // 오른쪽 반쪽: 부리 끝에서 시작해 머리 볏 → 목 → 날개 깃 끝 → 몸통 → 꼬리깃 순서
+  const H = [[0.04, 0.5], [0.1, 0.53], [0.058, 0.46], [0.14, 0.45], [0.065, 0.405], [0.05, 0.3], [0.11, 0.22],
+    [0.3, 0.31], [0.5, 0.37], [0.7, 0.3], [0.75, 0.17], [0.62, 0.2], [0.7, 0.03], [0.55, 0.08], [0.6, -0.12], [0.45, -0.04], [0.46, -0.2],
+    [0.3, -0.07], [0.16, -0.08], [0.15, -0.22], [0.22, -0.34], [0.37, -0.45], [0.26, -0.42], [0.2, -0.54], [0.1, -0.4], [0.06, -0.58]];
   const s = new THREE.Shape();
-  s.moveTo(0, -0.5); s.quadraticCurveTo(0.2, -0.3, 0.12, -0.05);
-  s.quadraticCurveTo(0.7, 0.05, 0.62, 0.38); s.quadraticCurveTo(0.35, 0.22, 0.14, 0.24);
-  s.quadraticCurveTo(0.2, 0.42, 0.06, 0.55); s.quadraticCurveTo(0, 0.48, 0, 0.4);
-  s.quadraticCurveTo(0, 0.48, -0.06, 0.55); s.quadraticCurveTo(-0.2, 0.42, -0.14, 0.24);
-  s.quadraticCurveTo(-0.35, 0.22, -0.62, 0.38); s.quadraticCurveTo(-0.7, 0.05, -0.12, -0.05);
-  s.quadraticCurveTo(-0.2, -0.3, 0, -0.5);
-  const g = extrudeShape(s, 0.03, 0.012);
+  s.moveTo(0, 0.58);
+  for (const [x, y] of H) s.lineTo(x, y);
+  s.lineTo(0, -0.62);
+  for (let i = H.length - 1; i >= 0; i--) s.lineTo(-H[i][0], H[i][1]);
+  s.closePath();
+  const g = extrudeShape(s, 0.04, 0.012);
   g.rotateX(-Math.PI / 2);
   return prep(g);
 }
@@ -267,6 +357,31 @@ export function windowDetailGeo(bays, yb, H, z) {
   }
   const m = mergeGeometries(list, false);
   list.forEach((p) => p.dispose());
+  return m;
+}
+
+/**
+ * 행각 열린 칸 안쪽 상세형: 마루 널(다섯 장), 뒷벽 하방·인방, 가로 보와 앞뒤로 걸린 보 한 줄이라는 뜻.
+ * 면 로컬 좌표(u 는 면을 따라, z 는 바깥). zBack 은 뒷벽 앞면, zFront 는 마루 앞끝이다
+ */
+export function corridorInnerGeo(bays, { yb, yBeam, zBack, zFront }) {
+  const list = [];
+  const P = (w, h, d, x, y, z, hex, b = 0.015) => {
+    const g = bevelGeo(w, h, d, b);
+    g.applyMatrix4(mx(x, y + h / 2, z));
+    list.push(colorize(prep(g), hex));
+  };
+  const dz = zFront - zBack, cz = (zFront + zBack) / 2;
+  for (const { u, bw } of bays) {
+    const n = 5, pw = (bw - 0.2) / n;
+    for (let k = 0; k < n; k++) P(pw - 0.014, 0.16, dz, u - (bw - 0.2) / 2 + (k + 0.5) * pw, yb - 0.16, cz, k % 2 ? 0x7a5438 : 0x82593b, 0.01);
+    P(bw - 0.1, 0.5, 0.1, u, yb, zBack + 0.05, 0x4a2f20);
+    P(bw - 0.1, 0.16, 0.1, u, yb + 1.5, zBack + 0.05, 0x5b3a27);
+    P(bw - 0.16, 0.34, 0.32, u, yBeam, cz, 0x6a2a1f);
+    P(0.26, 0.3, dz - 0.1, u, yBeam - 0.04, cz, 0x7a3326);
+  }
+  const m = mergeGeometries(list, false);
+  list.forEach((q) => q.dispose());
   return m;
 }
 

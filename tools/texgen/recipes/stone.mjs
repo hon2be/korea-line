@@ -15,7 +15,7 @@ const COOL = hex('#9b9b97');      // 서늘한 회색 돌
 const FLECK = hex('#cdb3a3');     // 담홍 장석 알갱이
 const BIOTITE = hex('#3f3b37');   // 흑운모 검은 점
 const BROWN = [1.0, 0.82, 0.66];  // 산화철 변색을 곱해 주는 색
-const SOIL = hex('#3a352c');      // 줄눈에 낀 흙
+const SOIL = hex('#4f493c');      // 줄눈에 낀 흙
 const MOSS = hex('#4a5a2f');      // 줄눈 이끼
 const LICHEN = hex('#8c9380');    // 회녹색 지의류
 
@@ -76,7 +76,7 @@ function buildBakseok({ width: w, height: h, seed }) {
   const S = 8, ppm = w / S;
   const r = makeField(w, h), g = makeField(w, h), b = makeField(w, h), hf = makeField(w, h), ro = makeField(w, h), ao = makeField(w, h);
   const vo = {};
-  const NC = 7;                                   // 한 변 7칸 → 평균 박석 1.14m
+  const NC = 5;                                   // 한 변 5칸 → 평균 박석 1.6m (로드뷰 사진의 근정전 박석이 1.5~2m 급이라 키웠다는 뜻)
   for (let y = 0; y < h; y++) {
     const v = (y + 0.5) / h;
     for (let x = 0; x < w; x++) {
@@ -88,25 +88,25 @@ function buildBakseok({ width: w, height: h, seed }) {
       const gap = 0.012 + 0.024 * Math.pow(n01(fbm(u, v, 12, 12, seed + 23, 3)), 1.6);                 // 줄눈 폭 1~2.5cm, 군데군데 넓다
       const half = gap / 2;
       const joint = 1 - smoothstep(half - 0.002, half + 0.004, edgeM);
-      const roll = smoothstep(half, half + 0.06, edgeM);                                 // 돌 가장자리가 닳아 둥글게 내려가는 폭
+      const roll = smoothstep(half, half + 0.04, edgeM);                                 // 돌 가장자리가 닳아 둥글게 내려가는 폭
       const c1 = hashf(vo.ix, vo.iy, seed + 11), c2 = hashf(vo.ix, vo.iy, seed + 12), c3 = hashf(vo.ix, vo.iy, seed + 13);
       const tone = 0.88 + 0.22 * c1;
       const warm = c2;
       const gr = grainAt(u, v, S, seed, ppm);
       let col = graniteColor(gr, tone, warm);
       // 돌 가장자리는 때가 끼어 어둡고, 줄눈에는 흙과 이끼가 낀다는 뜻
-      const grime = (1 - roll) * 0.22;
+      const grime = (1 - roll) * 0.12;
       col = [col[0] * (1 - grime), col[1] * (1 - grime), col[2] * (1 - grime)];
       const mossAmt = smoothstep(0.52, 0.78, n01(fbm(u, v, 20, 20, seed + 24, 3)));
       const jointCol = mixRGB(SOIL, MOSS, mossAmt * 0.75);
       const moss2 = (1 - smoothstep(0, 0.07, edgeM)) * mossAmt * 0.45 * (1 - joint);   // 이끼가 돌 쪽으로 번진 자리
       col = mixRGB(col, MOSS, moss2);
-      col = mixRGB(col, jointCol, joint * 0.92);
+      col = mixRGB(col, jointCol, joint * 0.78);
       r[i] = col[0]; g[i] = col[1]; b[i] = col[2];
-      // 높이: 돌마다 높이차 ±4mm, 한쪽으로 살짝 기운 면, 가장자리 롤오프 10mm, 줄눈 바닥은 깊이 22mm
+      // 높이: 돌마다 높이차 ±4mm, 한쪽으로 살짝 기운 면, 가장자리 롤오프 10mm, 줄눈 바닥은 깊이 12mm
       const tilt = (vo.rx * (c2 - 0.5) + vo.ry * (c3 - 0.5)) * 0.006;
       const slab = (c3 - 0.5) * 0.008 + tilt + gr.height - (1 - roll) * (1 - roll) * 0.010;
-      hf[i] = mix(slab, -0.022, joint);
+      hf[i] = mix(slab, -0.012, joint);
       ro[i] = clamp(mix(0.84 - gr.fleck * 0.08 + gr.bump * 0.06 - gr.macro * 0.05 + gr.dark * 0.05 - (1 - roll) * 0.1, 1.0, joint) + gr.lich * 0.07);
       ao[i] = clamp(mix(0.45 + 0.55 * smoothstep(0, 0.09, edgeM), 0.18, joint));
     }
@@ -162,7 +162,7 @@ function buildSlab({ width: w, height: h, seed }) {
 export const textures = [
   {
     id: 'granite-bakseok', category: 'stone', width: 1024, height: 1024, seed: 1101, tiling: true, texelDensity: '128 px/m',
-    uv: '그림 한 변 = 월드 8m. 바닥 면은 월드 (x, z)/8 로 평면 투영하거나 지오메트리 UV 를 미터/8 로 둔다. 불규칙 다각형 박석(평균 1.1m)과 줄눈이 들어 있어 어도·조정 바닥용',
+    uv: '그림 한 변 = 월드 8m. 바닥 면은 월드 (x, z)/8 로 평면 투영하거나 지오메트리 UV 를 미터/8 로 둔다. 불규칙 다각형 박석(평균 1.6m)과 줄눈이 들어 있어 어도·조정 바닥용',
   },
   {
     id: 'granite-bakseok-tile', category: 'stone', width: 1024, height: 1024, seed: 1102, tiling: false, texelDensity: '853 px/m',

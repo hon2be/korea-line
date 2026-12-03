@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { createRenderer, createPipeline, pixelRatioFor } from './render/pipeline.js';
 import { createNoiseTextures } from './render/noise-textures.js';
+import { loadTextureAssets } from './render/texture-assets.js';
 import { createAtmosphere } from './render/atmosphere.js';
 import { createLighting } from './render/lighting.js';
 import { createTimeOfDay } from './render/timeofday.js';
@@ -40,7 +41,7 @@ async function boot() {
   resize();
 
   loader.set(0.2, '하늘과 빛을 준비하는 중');
-  const textures = createNoiseTextures();
+  const textures = { ...createNoiseTextures(), assets: loadTextureAssets() };   // assets 는 구워 둔 PNG 묶음이라는 뜻
   const atmosphere = createAtmosphere({ renderer, scene, textures });
   const lighting = createLighting({ scene, camera, renderer, atmosphere });
   const post = createPipeline({ renderer, scene, camera });

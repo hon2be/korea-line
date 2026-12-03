@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import {
   color, float, vec2, vec3, mix, min, max, step, sin, dot, smoothstep, fwidth, length, texture,
   positionWorld, positionLocal, normalLocal, normalWorld, atan, cos, vertexColor, cameraPosition,
+  uv as meshUV, normalMap,
 } from 'three/tsl';
 import {
   planarUV, hash11, hash21, vnoise, tri, groundDist, farness, stripe, bayLane, diamondBars, woodPaintNode, bumpNormal,
@@ -339,6 +340,120 @@ export function woodColumn(textures, { hex = 0x9b3f2c, rough = 0.7, floors } = {
 }
 
 /**
+ * 기둥 재질(텍스처판). 구워 둔 주칠 나무 그림(assets/textures/wood)을 기둥 uv 로 입힌다는 뜻.
+ * u 는 둘레, v 는 높이라서 옹이·갈라짐이 기둥마다 정해진 자리에 앉는다. 밑동 때와 위쪽 빛바램도 그림에 구워져 있다.
+ * 지오메트리 uv 를 그대로 쓰는 재질이라고 Batch 에 알려 둔다 (userData.uvMode)
+ */
+export function woodColumnTextured(textures, { rough = 1, normalScale = 1, tone = [1, 1, 1] } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: rough, metalness: 0 });
+  const A = textures.assets.column;
+  const uvn = meshUV();
+  m.colorNode = texture(A.albedo, uvn).rgb.mul(vec3(...tone));
+  m.roughnessNode = texture(A.roughness, uvn).g;
+  m.normalNode = normalMap(texture(A.normal, uvn), vec2(normalScale));
+  m.aoNode = texture(A.ao, uvn).r;
+  m.userData.uvMode = 'own';
+  return m;
+}
+
+// ===================== 텍스처판 돌·회벽 (구워 둔 그림을 uv 로 입힌다는 뜻) =====================
+const LUMA = vec3(0.3, 0.55, 0.15);
+const grayMix = (c, k) => mix(c, vec3(dot(c, LUMA)), k);
+// 마당 박석은 월드 8m 한 장이라는 뜻. 마당 평면 uv 와 근경 판석이 같은 자리를 같은 그림으로 읽게 하려고 한곳에 둔다
+const yardUV = () => vec2(positionWorld.x.div(8), positionWorld.z.div(-8));
+
+/** 마당 박석 색. 8m 그림이 반복돼 보이지 않게 큰 얼룩으로 밝기를 흔들고 채도를 조금 뺀다는 뜻 */
+function bakseokAlbedo(textures, uvn) {
+  const A = texture(textures.noise).sample(positionWorld.xz.div(64));
+  const c = texture(textures.assets.bakseok.albedo, uvn).rgb.mul(mix(float(0.9), float(1.08), A.r));
+  return grayMix(c, 0.18);
+}
+
+/**
+ * 조정 마당 박석(텍스처판). 지오메트리 uv 가 월드 (x/8, -z/8) 라는 약속으로 만든 평면에 쓴다는 뜻.
+ * 줄눈과 돌 색이 그림에 구워져 있고, 법선·거칠기·접촉 어둠도 같은 uv 로 읽는다
+ */
+export function bakseokYardMaterial(textures, { normalScale = 1 } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
+  const Y = textures.assets.bakseok;
+  const q = meshUV();
+  m.colorNode = bakseokAlbedo(textures, q);
+  m.roughnessNode = texture(Y.roughness, q).g;
+  m.normalNode = normalMap(texture(Y.normal, q), vec2(normalScale));
+  m.aoNode = texture(Y.ao, q).r;
+  m.userData.uvMode = 'own';
+  return m;
+}
+
+/**
+ * 근경 박석 한 장(텍스처판). 돌 하나가 그림 한 장(uv 0~1)이라는 뜻.
+ * 멀어질수록 마당 박석과 같은 색으로 풀려서(18~36m) 판석 구역이 사각 패치로 안 보이게 한다
+ */
+export function bakseokSlabMaterial(textures, { normalScale = 1 } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
+  const S = textures.assets.bakseokSlab, Y = textures.assets.bakseok;
+  const q = meshUV();
+  const k = smoothstep(18, 36, length(positionWorld.sub(cameraPosition)));
+  const tile = grayMix(texture(S.albedo, q).rgb, 0.18);
+  m.colorNode = mix(tile, bakseokAlbedo(textures, yardUV()), k);
+  m.roughnessNode = mix(texture(S.roughness, q).g, texture(Y.roughness, yardUV()).g, k);
+  m.normalNode = normalMap(texture(S.normal, q), vec2(normalScale).mul(float(1).sub(k)));
+  m.aoNode = mix(texture(S.ao, q).r, float(1), k);
+  m.userData.uvMode = 'own';
+  return m;
+}
+
+/**
+ * 월대·계단·난간 돌(텍스처판). 돌 한 장 그림의 가운데 부분만 거울로 이어 붙여 줄눈 없는 화강암 면을 낸다는 뜻.
+ * uv 는 Batch 가 미터로 써 주고(userData.uvMode), tint 로 담홍·회색 톤을 나눈다
+ */
+export function graniteTextured(textures, { tint = [1, 1, 1], normalScale = 0.5 } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
+  const T = textures.assets.bakseokSlab;
+  const q = meshUV();
+  const mir = (x) => float(1).sub(x.mul(0.5).fract().mul(2).sub(1).abs());   // 2m 주기로 오가는 거울 반복이라는 뜻
+  const c = mir(q.x).mul(0.8).add(0.1), d = mir(q.y).mul(0.8).add(0.1);
+  const uvc = vec2(c, d);
+  const A = texture(textures.noise).sample(positionWorld.xz.add(positionWorld.y.mul(0.7)).div(32));
+  const gd = groundDist(positionWorld.y);
+  const side = float(1).sub(step(0.6, normalWorld.y.abs()));
+  let tone = grayMix(texture(T.albedo, uvc).rgb, 0.3).mul(vec3(...tint))   // 노을에 분홍으로 쏠리지 않게 채도를 더 뺀다는 뜻.mul(mix(float(0.88), float(1.06), A.g));
+  tone = tone.mul(mix(float(1), mix(float(0.7), float(1), smoothstep(0, 0.4, gd)), side));   // 바닥 가까운 옆면은 때가 탄다는 뜻
+  m.colorNode = tone;
+  m.roughnessNode = texture(T.roughness, uvc).g;
+  m.normalNode = normalMap(texture(T.normal, uvc), vec2(normalScale));
+  m.aoNode = texture(T.ao, uvc).r;
+  m.userData.uvMode = 'metric';
+  m.userData.uvScale = 1;
+  return m;
+}
+
+/**
+ * 회벽(텍스처판). 2m 한 장 그림을 면을 따라 이어 붙이고, 밑동 흙탕만 재질에서 높이로 얹는다는 뜻.
+ * uv 는 Batch 가 미터/2 로 써 준다
+ */
+export function plasterWallTextured(textures, { tint = [1, 1, 1], normalScale = 1 } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
+  const P = textures.assets.plaster;
+  const q = meshUV();
+  // 같은 그림을 크기·위치를 달리해 한 번 더 읽고 큰 얼룩 노이즈로 섞어서 2m 격자 반복을 깬다는 뜻 (칸 경계가 안 생긴다)
+  const q2 = q.mul(0.61).add(vec2(0.37, 0.71));
+  const mask = smoothstep(0.35, 0.65, texture(textures.noise).sample(vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).div(4)).g);
+  const read = (tex) => mix(texture(tex, q), texture(tex, q2), mask);
+  const gd = groundDist(positionWorld.y);
+  const side = float(1).sub(step(0.6, normalWorld.y.abs()));
+  let tone = read(P.albedo).rgb.mul(vec3(...tint));
+  tone = mix(tone, tone.mul(vec3(0.62, 0.56, 0.46)), float(1).sub(smoothstep(0, 0.6, gd)).mul(side).mul(0.7));   // 밑동 흙탕
+  m.colorNode = tone;
+  m.roughnessNode = read(P.roughness).g;
+  m.normalNode = normalMap(read(P.normal), vec2(normalScale));
+  m.aoNode = read(P.ao).r;
+  m.userData.uvMode = 'metric';
+  m.userData.uvScale = 0.5;
+  return m;
+}
+
+/**
  * 가로 부재(평방·하방·인방·문틀·도리)용 붉은 나무 재질. 결이 부재 길이 방향으로 흐른다는 뜻.
  * 면 법선이 x 쪽이면 z 를, z 쪽이면 x 를 길이 방향으로 잡는다
  */
@@ -433,7 +548,8 @@ export function dancheongMoro(textures, { colX, colZ, y0, h, kind = 'changbang',
   col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))), float(0.15).add(far.mul(0.2)));
   m.colorNode = col;
   // 흰 긋기와 꽃잎 둘레는 칠이 올라와 도드라지고, 바림 면은 약간 볼록하다는 뜻 (가까울 때만)
-  const raised = petalEdge.mul(inFlower).mul(0.0025).add(ringEdge.mul(inHead).mul(0.002)).add(inFlower.mul(0.0012)).mul(hasHead).add(l1.mul(lineMask).mul(0.0015));
+  const raised = petalEdge.mul(inFlower).mul(0.004).add(ringEdge.mul(inHead).mul(0.0035)).add(inFlower.mul(0.0018)).mul(hasHead)
+    .add(l1.mul(lineMask).mul(0.003)).sub(l2.mul(lineMask).mul(0.0025));   // 흰 긋기는 솟고 먹선은 파인다는 뜻 (머리초 사이 선도 같이)
   m.normalNode = bumpNormal(raised.mul(near));
   return m;
 }
@@ -475,8 +591,8 @@ export function dancheongGongpo(textures, { tiers = 4, y0 = 0.3, tierH = 0.42, r
 
   // 끝면: 살미 끝(가운데)은 층색 바탕에 흰 점, 첨차 끝(양옆)은 어두운 바탕에 흰 점
   const tipMask = step(x.abs(), float(0.16));
-  const dTip = length(vec2(x.div(0.1), hr.sub(0.5).div(0.3)));
-  const dEnd = length(vec2(x.abs().sub(half.sub(0.1)).div(0.06), hr.sub(0.55).div(0.22)));
+  const dTip = length(vec2(x.div(0.045), hr.sub(0.5).mul(tierH).div(0.045)));   // 흰 점은 층 높이 비율이 아니라 미터 원이라는 뜻 (3cm 쯤)
+  const dEnd = length(vec2(x.abs().sub(half.sub(0.1)).div(0.03), hr.sub(0.55).mul(tierH).div(0.03)));
   let frontC = mix(mix(base, tint.mul(0.55), 0.45), tint.mul(0.9), tipMask);
   frontC = mix(frontC, white, float(1).sub(smoothstep(0.55, 0.75, dTip)).mul(tipMask));
   frontC = mix(frontC, white, float(1).sub(smoothstep(0.6, 0.8, dEnd)).mul(float(1).sub(tipMask)).mul(step(half.sub(0.2), x.abs())));

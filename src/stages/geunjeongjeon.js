@@ -6,7 +6,7 @@ import { buildScenery } from './scenery.js';
 import { outerGround } from './scenery-ground.js';
 import {
   stoneMaterial, paint, tileMaterial, dancheongBand, mesh, GRANITE,
-  woodColumn, woodBeam, plasterWall, yangseong, marbleStone, vcolWeathered, dancheongGongpo, dancheongBoard,
+  woodColumn, woodColumnTextured, bakseokYardMaterial, bakseokSlabMaterial, graniteTextured, plasterWallTextured, woodBeam, plasterWall, yangseong, marbleStone, vcolWeathered, dancheongGongpo, dancheongBoard,
 } from './kit.js';
 import {
   Batch, instanced, buildHall, xf, tintPaint, plaqueMaterial,
@@ -38,7 +38,7 @@ export function build({ textures }) {
   const wood = woodBeam(textures);
   const M = {
     textures, dark, stone, stoneLight, stoneDark,
-    woodColumn: woodColumn(textures), woodBeam: wood, plaster: plasterWall(textures), yangseong: yangseong(textures),
+    woodColumn: woodColumnTextured(textures), woodBeam: wood, plaster: plasterWall(textures), plasterTex: plasterWallTextured(textures), yangseong: yangseong(textures),
     roofTile: tileMaterial(textures), band: dancheongBand(textures),
     plaque: plaqueMaterial(), plaqueFrame: tintPaint(0x14100c, 0.6),
     vcol: vcolWeathered(textures), vcolDouble: vcolWeathered(textures, { double: true }),
@@ -53,28 +53,41 @@ export function build({ textures }) {
   root.add(outerGround({ textures }));   // 풀밭·흙길이 섞인 바깥 땅은 scenery-ground.js 에 있다는 뜻
 
   const S = new Batch();   // 돌로 된 것(월대·계단·난간·어도)을 한 통에 모은다는 뜻
+  // 합치는 통에서만 텍스처판 화강암으로 바꿔친다는 뜻 (톤은 담홍 화강암 세 단계)
+  S.swap = new Map([
+    [stone, graniteTextured(textures, { tint: [1, 1, 1] })],
+    [stoneLight, graniteTextured(textures, { tint: [1.1, 1.06, 1.02] })],
+    [stoneDark, graniteTextured(textures, { tint: [0.84, 0.82, 0.8] })],
+  ]);
   const PI = Math.PI;
 
-  const yard = mesh(new THREE.PlaneGeometry(120, 150), stone, { cast: false });
+  // 마당 평면 uv 를 월드 (x/8, -z/8) 로 다시 써서 구운 박석 그림이 8m 한 장으로 앉게 한다는 뜻 (회전·위치는 아래와 같다)
+  const yardGeo = new THREE.PlaneGeometry(120, 150);
+  const yp = yardGeo.attributes.position, yu = yardGeo.attributes.uv;
+  for (let i = 0; i < yp.count; i++) yu.setXY(i, yp.getX(i) / 8, (yp.getY(i) - 55) / 8);
+  const yard = mesh(yardGeo, bakseokYardMaterial(textures), { cast: false });
   yard.rotation.x = -Math.PI / 2;
   yard.position.set(0, 0, 55);
   root.add(yard);
 
   // 박석: 월대 앞 가까운 구간은 돌 한 장씩 (두께 0.12, 살짝 기울고 높이가 제각각). 멀어지면 위의 평면만 남는다는 뜻
   const pave = [], paveC = [];
-  const hues = [0xdcdde2, 0xcdced4, 0xe6e6e8, 0xc4c5cc, 0xd4d4d8];
+  const hues = [1.0, 0.9, 1.08, 0.86, 0.96];   // 돌마다 밝기만 다르고 색조는 마당 그림과 같다는 뜻
   for (let z = 35.2; z < 66; ) {
     const rowH = rng.range(0.85, 1.35);
     for (let x = -14 - rng.range(0, 1.2); x < 14; ) {
       const w = rng.range(0.9, 1.9), cx = x + w / 2;
       x += w;
       if (Math.abs(cx) < 3.5 + w / 2) continue;                   // 어도 자리는 비운다
+      // 가장자리(옆 10.5m 밖, 끝 61m 밖)는 돌을 듬성듬성 빼서 마당 바닥과 칼로 자른 듯 갈리지 않게 한다는 뜻
+      const hz = Math.abs(Math.sin(cx * 12.9898 + z * 78.233) * 43758.5453) % 1;
+      if (hz < Math.max((Math.abs(cx) - 10.5) / 4, (z - 61) / 5)) continue;
       pave.push(xf(cx, -0.05 + rng.range(-0.008, 0.008), z + rowH / 2, rng.range(-0.007, 0.007), 0, rng.range(-0.007, 0.007), w - 0.05, 1, rowH - 0.05));
-      paveC.push(new THREE.Color(rng.pick(hues)));
+      { const v = rng.pick(hues); paveC.push(new THREE.Color(v, v * 0.99, v * 0.97)); }
     }
     z += rowH;
   }
-  lodChunks(root, [{ geo: bevelGeo(1, 0.12, 1, 0.02), dist: 0 }, { geo: null, dist: 36 }], stoneMaterial(textures, { base: 0x8f8f93, seam: 0 }), pave, { chunk: 8, colors: paveC });
+  lodChunks(root, [{ geo: bevelGeo(1, 0.12, 1, 0.02, { keepUV: true }), dist: 0 }, { geo: null, dist: 36 }], bakseokSlabMaterial(textures), pave, { chunk: 8, colors: paveC });
 
   // ---------- 월대: 2단. 지대석 · 면석 · 갑석을 겹쳐 쌓는다는 뜻 ----------
   // 크기는 궁궐지 척수(1척 0.311m)를 미터로 옮긴 값. 동서 폭은 건물 30.5m 에 양옆 4.9m 와 4.8m 씩이라는 뜻
@@ -157,7 +170,8 @@ export function build({ textures }) {
       S.slab(stoneDark, 2.8, 0.5, ln, 0, -0.25, 0);
       // 가장자리 테두리 돌과 봉황 양각 판 (날개 편 새 윤곽을 압출한 것)
       for (const sx of [-1, 1]) S.slab(stone, 0.14, 0.06, ln - 0.1, sx * 1.28, 0.25, 0, { b: 0.02 });
-      for (const t of [-0.3, 0, 0.3]) S.add(bonghwangGeo(), stoneLight, xf(0, 0.27, t * ln, 0, 0, 0, 1.45));
+      // 봉황은 두 마리, 판 길이(ln) 안에 쏙 들어가게 앞뒤로 앉힌다는 뜻 (예전엔 앞 모서리 밖으로 삐져나왔다)
+      for (const t of [-0.26, 0.26]) S.add(bonghwangGeo(), stoneLight, xf(0, 0.27, t * ln, 0, 0, 0, 0.97));
       S.frame = null;
     }
   };
@@ -236,9 +250,12 @@ export function build({ textures }) {
 
   // ---------- 어도와 품계석 ----------
   // 어도는 가운데 줄이 한 뼘 높고 양옆이 낮은 세 줄 길이라는 뜻
-  S.slab(stoneLight, 3.4, 0.22, 61, 0, 0, 65.5);
-  S.slab(stone, 1.7, 0.13, 61, -2.55, 0, 65.5);
-  S.slab(stone, 1.7, 0.13, 61, 2.55, 0, 65.5);
+  // 어도는 큰 판석 줄눈이 있어야 해서 절차 재질을 그대로 쓴다는 뜻 (구운 그림에는 아직 큰 판석이 없다)
+  const doMid = stoneMaterial(textures, { base: 0xa5998a, tile: 40, cells: 1.4 });   // 박석 그림과 같은 담회갈색으로 맞췄다는 뜻
+  const doSide = stoneMaterial(textures, { base: 0x948a7d, tile: 56, cells: 1 });
+  S.slab(doMid, 3.4, 0.22, 61, 0, 0, 65.5);
+  S.slab(doSide, 1.7, 0.13, 61, -2.55, 0, 65.5);
+  S.slab(doSide, 1.7, 0.13, 61, 2.55, 0, 65.5);
   const rank = [], tabs = [];
   const tabGeo = bevelGeo(0.26, 0.36, 0.045, 0.012);
   for (let i = 0; i < 12; i++) {
@@ -269,7 +286,7 @@ export function build({ textures }) {
     const bays = Math.round((z1 - z0) / 4.2);
     const cor = buildHall({
       M, seed: 5,
-      lower: { nx: bays, bay: (z1 - z0) / bays, nz: 2, bayZ: 3.4, colH: 3.7, ovh: 2.8, rise: 2.6, tiers: 2, doors: 'void', plasterBack: true, open: Array.from({ length: bays }, (_, i) => i), lift: 0.5, swell: 0.4, pad: true },
+      lower: { nx: bays, bay: (z1 - z0) / bays, nz: 2, bayZ: 3.4, colH: 3.7, ovh: 2.8, rise: 2.6, tiers: 2, doors: 'void', plasterBack: true, open: Array.from({ length: bays }, (_, i) => i), lift: 0.5, swell: 0.4, pad: true, deep: 1.15 },
     });
     cor.group.rotation.y = yaw;
     cor.group.position.set(cx, 0.9, (z0 + z1) / 2);
@@ -294,7 +311,7 @@ export function build({ textures }) {
   const wallB = new Batch();
   const wall = (cx) => {
     S.slab(stoneDark, 41, 0.7, 1.9, cx, 0, 103);
-    wallB.box(M.plaster, 40, 3.6, 1.1, cx, 0.6, 103);
+    wallB.box(M.plasterTex, 40, 3.6, 1.1, cx, 0.6, 103);
     S.slab(stoneDark, 40, 0.18, 1.5, cx, 4.1, 103);
   };
   wall(-36); wall(36);

@@ -9,7 +9,7 @@ import { fbm, gnoise, n01, hashf } from '../lib/noise.mjs';
 import { hex, mixRGB, smoothstep, clamp, makeField, cavityAO } from '../lib/field.mjs';
 import { pack } from '../lib/pack.mjs';
 
-const PAINT = hex('#9b3f2c');     // 석간주 주색 (추정)
+const PAINT = hex('#72392f');     // 석간주 주색. 안료색 #9b3f2c 는 렌더에서 주황으로 떠서 한 톤 눌렀다는 뜻 (추정)
 const BARE = hex('#b8825a');      // 칠이 닳아 비치는 맨 나무색 (추정)
 const CRACK = hex('#2a120d');     // 갈라진 틈 속
 const DIRT = hex('#3a2a22');      // 밑동 흙때
@@ -23,15 +23,15 @@ function buildColumn({ width: w, height: h, seed }) {
   const r = makeField(w, h), g = makeField(w, h), b = makeField(w, h), hf = makeField(w, h), ro = makeField(w, h), ao = makeField(w, h);
 
   // 옹이: 둘레 위치(u), 높이 위치(v), 가로·세로 반지름(m) — 위치는 해시로 흩뿌린 추정값
-  const knots = Array.from({ length: 6 }, (_, k) => ({
+  const knots = Array.from({ length: 3 }, (_, k) => ({
     u: hashf(k, 1, seed), v: 0.12 + 0.76 * hashf(k, 2, seed),
-    ru: 0.03 + 0.025 * hashf(k, 3, seed), rv: 0.07 + 0.06 * hashf(k, 4, seed),
+    ru: 0.02 + 0.015 * hashf(k, 3, seed), rv: 0.04 + 0.03 * hashf(k, 4, seed),
   }));
   // 갈라짐: 축 방향으로 길게 난 가는 금. 시작·끝 높이와 폭, 구불거림은 해시로
-  const cracks = Array.from({ length: 11 }, (_, k) => {
-    const len = 0.06 + 0.22 * hashf(k, 6, seed);
+  const cracks = Array.from({ length: 6 }, (_, k) => {
+    const len = 0.05 + 0.14 * hashf(k, 6, seed);
     const v0 = 0.05 + (0.9 - len) * hashf(k, 7, seed);
-    return { u: hashf(k, 5, seed), v0, v1: v0 + len, wid: 0.0022 + 0.003 * hashf(k, 8, seed), s: 40 + k * 13 };
+    return { u: hashf(k, 5, seed), v0, v1: v0 + len, wid: 0.0007 + 0.0009 * hashf(k, 8, seed), s: 40 + k * 13 };
   });
   const wrapDu = (a) => { const d = a - Math.floor(a + 0.5); return d; };   // -0.5~0.5 로 접은 둘레 차이
 
@@ -48,7 +48,7 @@ function buildColumn({ width: w, height: h, seed }) {
         const du = wrapDu(u - k.u) * CIRC, dv = (v - k.v) * HEIGHT;
         const q = (du * du) / (k.ru * k.ru) + (dv * dv) / (k.rv * k.rv);
         const infl = Math.exp(-q / 6);
-        phase += infl * 1.6 * Math.sign(du || 1) * Math.min(1, Math.abs(du) / (k.ru * 2));
+        phase += infl * 0.5 * Math.sign(du || 1) * Math.min(1, Math.abs(du) / (k.ru * 2));
         if (q < 4) {
           knotCore = Math.max(knotCore, 1 - smoothstep(0.3, 1.0, q));
           knotRing = Math.max(knotRing, (1 - smoothstep(0, 4, q)) * (0.5 + 0.5 * Math.cos(Math.sqrt(q) * 7)));
@@ -79,10 +79,10 @@ function buildColumn({ width: w, height: h, seed }) {
 
       // 색: 석간주 바탕에 결 선과 섬유, 갈라짐·옹이를 어둡게
       let col = PAINT.slice();
-      const toneK = 1 + macro * 0.07 + fiberA * 0.09 + fiberB * 0.05 + fiberN * 0.05;
+      const toneK = 1 + macro * 0.09 + fiberA * 0.04 + fiberB * 0.025 + fiberN * 0.025;
       col = [col[0] * toneK, col[1] * toneK, col[2] * toneK];
-      col = [col[0] * (1 - 0.06 * ringSoft - 0.1 * ring), col[1] * (1 - 0.08 * ringSoft - 0.14 * ring), col[2] * (1 - 0.08 * ringSoft - 0.14 * ring)];
-      col = mixRGB(col, BARE, wear * 0.42);
+      col = [col[0] * (1 - 0.02 * ringSoft - 0.035 * ring), col[1] * (1 - 0.03 * ringSoft - 0.045 * ring), col[2] * (1 - 0.03 * ringSoft - 0.045 * ring)];
+      col = mixRGB(col, BARE, wear * 0.14);
       // 위쪽 빛바램: 채도가 빠지고 살짝 밝아진다는 뜻
       const fade = smoothstep(0.45, 1.0, t) * 0.35;
       const gray = col[0] * 0.3 + col[1] * 0.55 + col[2] * 0.15;
@@ -91,13 +91,13 @@ function buildColumn({ width: w, height: h, seed }) {
       const foot = (1 - smoothstep(0, 0.1, t)) * (0.5 + 0.5 * n01(fiberB));
       col = mixRGB(col, DIRT, foot * 0.55);
       col = col.map((c) => c * (1 - 0.18 * smoothstep(0.95, 1.0, t)));
-      col = mixRGB(col, [col[0] * 0.45, col[1] * 0.4, col[2] * 0.4], knotCore * 0.55 + knotRing * 0.22);
-      col = mixRGB(col, CRACK, crack * 0.9);
+      col = mixRGB(col, [col[0] * 0.45, col[1] * 0.4, col[2] * 0.4], knotCore * 0.14 + knotRing * 0.06);
+      col = mixRGB(col, CRACK, crack * 0.7);
       r[i] = col[0]; g[i] = col[1]; b[i] = col[2];
 
       // 높이(m): 연륜 홈 0.35mm, 섬유 0.2mm, 맨 나무 쪽이 더 파임, 옹이는 솟음, 갈라짐은 1.8mm 깊이
-      hf[i] = -ring * 0.00035 - ringSoft * 0.0001 + fiberA * 0.0002 + fiberB * 0.00015 - wear * 0.0002
-        + knotRing * 0.0006 + knotCore * 0.0004 - crack * 0.0018;
+      hf[i] = -ring * 0.00012 - ringSoft * 0.00004 + fiberA * 0.0001 + fiberB * 0.00008 - wear * 0.0001
+        + knotRing * 0.00018 + knotCore * 0.00012 - crack * 0.0012;
       ro[i] = clamp(0.68 + ring * 0.05 + wear * 0.1 + fade * 0.1 + (fiberA * 0.04) + crack * 0.25 + foot * 0.1);
       ao[i] = clamp(1 - crack * 0.75 - knotCore * 0.2 - (1 - smoothstep(0, 0.035, t)) * 0.3);
     }
