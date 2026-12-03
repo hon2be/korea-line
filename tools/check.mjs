@@ -177,6 +177,28 @@ else {
   add('C16', 'R23', ok ? 'PASS' : 'FAIL', ok ? 'roof.js 가 기와를 InstancedMesh 로 만듦' : 'roof.js 에 기와 InstancedMesh 가 없음');
 }
 
+// ---------- 재사용 부품 라이브러리 (R26) ----------
+const libFiles = walk('src/library').filter((f) => f.endsWith('.js'));
+if (!libFiles.length) {
+  add('C18', 'R26', 'WARN', 'src/library 아직 없음 (첫 부품이 들어오면 의존 방향·결정론·레지스트리 검사가 실패로 승격)');
+} else {
+  // 의존 방향: library 는 stages 를 가리키지 않는다는 뜻
+  const back = libFiles.filter((f) => /from\s+['"][^'"]*\/stages\//.test(read(f)) || /import\s*\(\s*['"][^'"]*\/stages\//.test(read(f)));
+  add('C18', 'R26', back.length ? 'FAIL' : 'PASS', back.length ? `library 가 stages 를 import: ${back.join(', ')}` : `library ${libFiles.length}개 파일이 stages 를 가리키지 않음`);
+  // 결정론: 같은 시드면 같은 모양이어야 해서 난수·시계를 못 쓴다는 뜻
+  const nondet = libFiles.filter((f) => /Math\.random|Date\.now|performance\.now/.test(read(f).replace(/\/\/.*$/gm, '')));
+  add('C19', 'R26', nondet.length ? 'FAIL' : 'PASS', nondet.length ? `library 에 Math.random·시계 사용: ${nondet.join(', ')}` : 'library 가 시드 난수만 씀');
+  // 레지스트리 완전성: 부품 파일마다 registry 에 이름이 있다는 뜻
+  const regFile = 'src/library/registry.js';
+  if (!existsSync(join(ROOT, regFile))) add('C20', 'R26', 'FAIL', 'src/library/registry.js 가 없음');
+  else {
+    const reg = read(regFile);
+    const parts = libFiles.filter((f) => f !== regFile && !/\/(core|material)\//.test(f) && !f.endsWith('/index.js'));
+    const missing = parts.filter((f) => !reg.includes(f.replace(/^src\/library\//, '').replace(/\.js$/, '')));
+    add('C20', 'R26', missing.length ? 'FAIL' : 'PASS', missing.length ? `registry 에 없는 부품 파일: ${missing.join(', ')}` : `부품 파일 ${parts.length}개가 registry 에 모두 있음`);
+  }
+}
+
 // ---------- 출력 ----------
 const mark = { PASS: '✓', FAIL: '✗', WARN: '!' };
 for (const r of results) console.log(`${mark[r.status]} ${r.id} [${r.rule}] ${r.msg}`);
