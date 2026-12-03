@@ -12,7 +12,7 @@ const gray = (c, k) => mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))), k);
  * textures.assets.bakseokSlab 의 알갱이만 쓰고(저주파 얼룩은 빼서 반복 티가 안 나게), 월드 노이즈로 얼룩을 다시 얹는다.
  * 정점 AO(COLOR_0 의 r)가 낮은 홈·접합부는 갈색 때가 끼고, 받침 가까이는 이끼가 낀다
  */
-export function seosuGranite(textures, { tint = [1, 1, 1], normalScale = 0.4 } = {}) {
+export function seosuGranite(textures, { tint = [1, 1, 1], normalScale = 0.55 } = {}) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
   const T = textures.assets.bakseokSlab;
   const q = meshUV();
@@ -31,7 +31,9 @@ export function seosuGranite(textures, { tint = [1, 1, 1], normalScale = 0.4 } =
   const lowK = float(1).sub(smoothstep(0.02, 0.16, positionGeometry.y)).mul(smoothstep(0.58, 0.82, A.g.add(stain.mul(0.3))));
   tone = mix(tone, tone.mul(0.6).add(vec3(0.07, 0.085, 0.035)), lowK.mul(0.6));
   m.colorNode = tone;
-  m.roughnessNode = texture(T.roughness, uvc).g.mul(0.15).add(0.85);
-  m.normalNode = normalMap(texture(T.normal, uvc), vec2(normalScale));
+  m.roughnessNode = texture(T.roughness, uvc).g.mul(0.2).add(0.8).sub(stain.mul(0.1));
+  // 큰 알갱이 결과 3.7배 작은 결을 섞어 2m 에서 점토처럼 매끈해 보이지 않게 한다는 뜻
+  const nm = mix(texture(T.normal, uvc), texture(T.normal, uvc.mul(3.7).add(0.13)), 0.45);
+  m.normalNode = normalMap(nm, vec2(normalScale));
   return m;
 }

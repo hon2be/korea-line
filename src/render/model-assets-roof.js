@@ -17,7 +17,7 @@ async function geometriesOf(file) {
     if (!o.isMesh) return;
     const g = o.geometry.clone();
     g.applyMatrix4(o.matrixWorld);
-    out[o.name.replace(/\.\d+$/, '') || 'all'] = g;   // 블렌더가 붙인 .001 꼬리표는 뗀다는 뜻
+    out[o.name.replace(/\.?\d{3}$/, '') || 'all'] = g;   // 블렌더가 붙인 .001 꼬리표(three 가 점을 지워 001 로 남긴 것 포함)는 뗀다는 뜻
   });
   if (!Object.keys(out).length) throw new Error(`메시가 없어요: ${file}`);
   return out;
@@ -39,8 +39,9 @@ async function loadSet(stem, switchName, levels = ['detail', 'mid', 'far']) {
 
 /** 처마·용마루 모델을 한 번에 읽는다는 뜻. 새 모델은 여기에 줄을 늘린다 */
 export async function loadRoofModels() {
-  const [makse, ridgecap, maguri, saraehead] = await Promise.all([
+  const [makse, ridgecap, maguri, saraehead, chunyeohead] = await Promise.all([
     loadSet('makse', 'makse'), loadSet('ridgecap', 'ridgecap', ['detail']), loadSet('maguri', 'maguri', ['detail', 'mid']), loadSet('saraehead', 'saraehead', ['detail', 'mid']),
+    loadSet('chunyeohead', 'chunyeohead', ['detail', 'mid']),
   ]);
-  return { makse, ridgecap, maguri, saraehead };
+  return { makse, ridgecap, maguri, saraehead, chunyeohead };
 }

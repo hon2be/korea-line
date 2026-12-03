@@ -30,12 +30,12 @@ export const PARTS = {
     tris: { near: 2940, mid: 556, far: 116 },
   },
   'statue-seosu': {
-    category: 'structure', kind: 'model', name: '서수상 (블렌더 모델)',
+    category: 'structure', kind: 'model', name: '서수상 (블렌더 모델, 해치·말·이리 3종)',
     path: 'structure/statue-seosu.js',
-    exports: ['seosuModelLods'],
+    exports: ['seosuModelLods', 'seosuKind'],
     load: () => import('./structure/statue-seosu.js'),
     usedBy: [1],
-    // 모양은 tools/blender/seosu.py 가 시드 7 로 만든 glb. 모델이 안 읽히면 null 을 돌려 옛 코드 모델로 돌아간다
+    // 모양은 tools/blender/seosu.py 가 만든 glb 3종(해치 시드 7 · 말 12 · 이리 5). 모델이 안 읽히면 null 을 돌려 옛 코드 모델로 돌아간다. tris 는 종류마다 같다
     params: { seed: 'int (블렌더 스크립트 인자)' },
     lod: { near: { maxDist: 26 }, mid: { maxDist: 75 }, far: {} },
     instancing: 'instanced',
@@ -95,16 +95,16 @@ export const PARTS = {
     tris: { raf: { near: 468, mid: 152 }, buy: { near: 310, mid: 136 } },
   },
   'sarae-head': {
-    category: 'architecture', kind: 'model', name: '사래 머리 (테·띠·연화 원판 마구리, 블렌더 모델)',
+    category: 'architecture', kind: 'model', name: '사래 머리 · 추녀 끝 마구리 (테·띠·연화 원판, 블렌더 모델)',
     path: 'architecture/sarae-head.js',
-    exports: ['saraeHeadLods'],
+    exports: ['saraeHeadLods', 'chunyeoHeadLods'],
     load: () => import('./architecture/sarae-head.js'),
     usedBy: [1],
     // 모양은 tools/blender/saraehead.py 가 시드 7 로 만든 glb(색은 정점색에 칠함). 모델이 안 읽히면 null 을 돌려 옛 코드 판 쌓기로 돌아간다
     params: { seed: 'int (블렌더 스크립트 인자)' },
     lod: { near: { maxDist: 14 }, mid: {}, far: {} },
     instancing: 'instanced',
-    requires: ['model:saraehead'],
+    requires: ['model:saraehead', 'model:chunyeohead'],
     tris: { near: 984, mid: 176 },
   },
 };

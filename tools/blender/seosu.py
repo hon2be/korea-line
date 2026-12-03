@@ -25,7 +25,7 @@ LOD_TRIS = {'detail': 8500, 'mid': 2200, 'far': 340}   # LOD 별 목표 삼각�
 
 def parse():
     a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    o = {'seed': 7, 'out': os.path.join(ROOT, 'assets', 'models'), 'preview': None, 'manifest': True, 'voxel': 0.0055}
+    o = {'seed': None, 'only': None, 'scale': 0.72, 'out': os.path.join(ROOT, 'assets', 'models'), 'preview': None, 'manifest': True, 'voxel': 0.0055}
     i = 0
     while i < len(a):
         k = a[i]
@@ -36,6 +36,8 @@ def parse():
             o['views'] = [(f'v{n}', float(v.split(',')[0]), float(v.split(',')[1])) for n, v in enumerate(a[i + 1].split(';'))]; i += 1
         elif k == '--size': o['size'] = int(a[i + 1]); i += 1
         elif k == '--voxel': o['voxel'] = float(a[i + 1]); i += 1
+        elif k == '--only': o['only'] = a[i + 1]; i += 1
+        elif k == '--scale': o['scale'] = float(a[i + 1]); i += 1
         elif k == '--no-manifest': o['manifest'] = False
         i += 1
     return o
@@ -85,9 +87,9 @@ def build_parts(rng, sp='haechi'):
     for k in range(14):
         a = 2 * math.pi * k / 14 + j(0.02)
         ca, sa = math.cos(a), math.sin(a)
-        rp = [(0.14, 0.102), (0.188, 0.092), (0.226, 0.062), (0.232, 0.03), (0.218, 0.004)]
+        rp = [(0.14, 0.102), (0.188, 0.092), (0.224, 0.064), (0.23, 0.036), (0.214, 0.016)]
         path = [(r * ca * sq[0], r * sa * sq[1], z) for r, z in rp]
-        B.add(sweep(path, [0.008, 0.012, 0.013, 0.009, 0.003], [0.024, 0.038, 0.042, 0.03, 0.006], up=(-sa, ca, 0), sides=10, exp=2.6, per=5), 2)
+        B.add(sweep(path, [0.008, 0.012, 0.013, 0.011, 0.008], [0.024, 0.038, 0.042, 0.034, 0.02], up=(-sa, ca, 0), sides=10, exp=2.6, per=5), 2)
 
     # ---------- 몸통: 가슴이 넓은 돌짐승 비례 (목은 종류마다) ----------
     B.add(sweep(pts([(-0.17, 0, 0.25), (-0.06, 0, 0.30), (0.05, 0, 0.36), (0.115, 0, 0.44)]), [0.14, 0.145, 0.15, 0.12], [0.145, 0.16, 0.17, 0.13], sides=18, exp=2.7), 0)
@@ -252,6 +254,7 @@ def make_species(opts, sp):
     V = C.noise_displace(V, N, cfg['seed'], 0.0009, 95.0, 3, weight=0.35 + 0.65 * wbody)
     V = C.chisel_marks(V, N, (0.0, 0.5, 1.0), cfg['seed'] + 3, 0.0007, 0.0105, weight=wbody)
     M.set_verts(raw, V)
+    wear(4, 0.6)   # 마지막으로 남은 날 끝(갈기 가장자리·꽃잎 끝)을 한 번 더 둥글린다는 뜻
 
     # ---------- 불리언: 콧구멍 · (해치) 귀 안쪽 ----------
     for s in (-1, 1):
@@ -284,52 +287,58 @@ def lod_copy(src, name, target):
     return ob
 
 
-def finish(ob, seed):
-    M.shade(ob, 40.0)
+def finish(ob, seed, scale):
+    M.shade(ob, 50.0)   # 닳은 돌이라 모서리가 부드럽게 이어지게 각도 한계를 넓힌다는 뜻
     M.box_uv(ob, 1.0)
-    return M.vertex_ao(ob, rays=26, dist=0.12, seed=seed)
+    return M.vertex_ao(ob, rays=26, dist=0.12 * scale / 0.72, seed=seed)
 
 
 def main():
     opts = parse()
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    hi = make_detail(opts)
-    out = {}
-    hi_tris = M.tris(hi)
-    print(f'[seosu] 고해상 삼각형 {hi_tris}')
-    obs = {}
-    for name in ('detail', 'mid', 'far'):
-        ob = lod_copy(hi, f'seosu_{name}', LOD_TRIS[name])
-        # 먼 단계는 시드 잡티가 아니라 실루엣만 남도록 한 번 더 부드럽게 한다는 뜻
-        if name == 'far':
-            M.smooth_verts(ob, 1, 0.3)
-        finish(ob, opts['seed'])
-        obs[name] = ob
-        out[name] = M.tris(ob)
-    bpy.data.objects.remove(hi, do_unlink=True)
-    files, sizes = [], {}
-    for name, ob in obs.items():
-        fn = f'seosu-{name}.glb'
-        sizes[name] = export_glb(ob, os.path.join(opts['out'], fn))
-        files.append(fn)
-    print('[seosu] 삼각형', out, '파일 크기', sizes)
-    if opts['preview']:
-        render_views([obs['detail']], opts['preview'], views=opts.get('views'), size=opts.get('size', 620), dist=1.9, lens=60)
+    entries = []
+    for sp, cfg in SPECIES.items():
+        if opts['only'] and opts['only'] != sp:
+            continue
+        hi = make_species(opts, sp)
+        print(f'[{sp}] 고해상 삼각형 {M.tris(hi)}')
+        obs, out = {}, {}
+        for name in ('detail', 'mid', 'far'):
+            ob = lod_copy(hi, f'{cfg["file"]}_{name}', LOD_TRIS[name])
+            if name == 'far':   # 먼 단계는 실루엣만 남도록 한 번 더 부드럽게
+                M.smooth_verts(ob, 1, 0.3)
+            finish(ob, cfg['seed'], opts['scale'])
+            obs[name] = ob
+            out[name] = M.tris(ob)
+        bpy.data.objects.remove(hi, do_unlink=True)
+        files, sizes = [], {}
+        for name, ob in obs.items():
+            fn = f'{cfg["file"]}-{name}.glb'
+            sizes[name] = export_glb(ob, os.path.join(opts['out'], fn))
+            files.append(fn)
+        print(f'[{sp}] 삼각형', out, '파일 크기', sizes)
+        if opts['preview']:
+            render_views([obs['detail']], opts['preview'].replace('.png', f'-{sp}.png'), views=opts.get('views'), size=opts.get('size', 620), dist=1.4, lens=60)
+            for ob in obs.values():   # 다음 종 미리보기에 겹치지 않게 치운다는 뜻
+                bpy.data.objects.remove(ob, do_unlink=True)
+        entries.append((sp, cfg, files, out))
     if opts['manifest']:
-        update_manifest(os.path.join(opts['out'], 'manifest.json'), {
-            'id': 'seosu',
-            'files': files,
-            'generator': 'tools/blender/seosu.py',
-            'seed': opts['seed'],
-            'blender': bpy.app.version_string,
-            'tris': out,
-            'units': 'm',
-            'axes': '+Y 위 · 정면 +Z · 원점은 연꽃 받침 바닥 가운데 (블렌더 Z 위 · 정면 -Y 에서 glTF 내보내기로 변환)',
-            'uv': '상자 투영 미터 좌표(면이 향한 큰 축으로 펴서 알갱이 텍스처를 1m 당 1 로 입힌다는 뜻)',
-            'attributes': 'POSITION NORMAL TEXCOORD_0 COLOR_0(정점 AO 흑백)',
-            'use': '근정전 월대 난간 엄지기둥 위 서수 96개 (InstancedMesh, 상세 30m 안 · 중간 · 단순 LOD)',
-            'note': '재질은 비워 두고 three 에서 입힌다. Draco 안 씀. 조사 근거는 대략 형태(로드뷰에서 작게만 보임)이고 눈·입·송곳니·뿔·갈기 세부는 추정',
-        })
+        names = {'haechi': '해치(뿔 달린 사자형)', 'horse': '말', 'wolf': '이리(늑대·승냥이 계열)'}
+        for sp, cfg, files, out in entries:
+            update_manifest(os.path.join(opts['out'], 'manifest.json'), {
+                'id': cfg['file'],
+                'files': files,
+                'generator': 'tools/blender/seosu.py',
+                'seed': cfg['seed'] if opts['seed'] is None else opts['seed'] + hash_sp(sp),
+                'blender': bpy.app.version_string,
+                'tris': out,
+                'units': 'm',
+                'axes': '+Y 위 · 정면 +Z · 원점은 연꽃 받침 바닥 가운데 (블렌더 Z 위 · 정면 -Y 에서 glTF 내보내기로 변환)',
+                'uv': '상자 투영 미터 좌표(면이 향한 큰 축으로 펴서 알갱이 텍스처를 1m 당 1 로 입힌다는 뜻)',
+                'attributes': 'POSITION NORMAL TEXCOORD_0 COLOR_0(정점 AO 흑백)',
+                'use': f'근정전 월대 난간 엄지기둥 위 서수 ({names[sp]}). 3종을 난간 방향별로 섞어 96개 (InstancedMesh, 상세 · 중간 · 단순 LOD)',
+                'note': '높이 약 0.66m(로드뷰 사진 비례 재측정, 추정). 종류(해치·말·이리)는 경복궁영건일기(1867.10.9) 서수 목록에 근거, 모양은 추정. 재질은 three 에서 입힌다. Draco 안 씀',
+            })
 
 
 main()

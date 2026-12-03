@@ -64,3 +64,7 @@ blender -b --python tools/blender/japsang.py -- --seed 21 --out assets/models   
 2. 내보낸 glb 는 `assets/models/` 에 두고 `manifest.json` 항목(id · files · generator · seed · blender · tris(LOD별) · units · axes · use)을 적는다 — `update_manifest` 가 해 준다.
 3. `src/render/model-assets.js` 에 읽는 줄을 늘리고, 부품은 `src/library/` 에 만들어 `registry.js` 에 등록한다(kind `'model'`).
 4. `node tools/check.mjs` (C24 포함) 로 확인한다.
+
+## 서수 3종 (2차)
+
+`seosu.py` 는 해치 · 말 · 이리를 한 번에 내보낸다(파일 `seosu-*` · `seosu-horse-*` · `seosu-wolf-*`). 하나만: `--only horse`. 크기: `--scale 0.72`(기본, 받침 포함 약 0.66m). 풍화는 `lib/carve.py` 의 `convex_smooth`, 정 방향 맞춤은 `facet_cuts(snap=...)`.

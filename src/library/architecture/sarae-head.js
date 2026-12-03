@@ -10,3 +10,10 @@ export function saraeHeadLods(textures) {
   if (!g?.detail || !g?.mid) return null;
   return [{ geo: g.detail, dist: 0 }, { geo: g.mid, dist: SARAE_LOD.mid }];
 }
+
+/** 추녀(모서리 대각 큰 보) 끝 마구리 LOD 목록. 같은 문양을 큰 보(0.34m)에 맞게 키운 것이라는 뜻 */
+export function chunyeoHeadLods(textures) {
+  const g = textures?.models?.chunyeohead;
+  if (!g?.detail || !g?.mid) return null;
+  return [{ geo: g.detail, dist: 0 }, { geo: g.mid, dist: SARAE_LOD.mid }];
+}

@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { Mesh3, rrect, sweep, rgb, hash2, setBasis, chunkedLod } from './roof-util.js';
 import { maguriModelLods } from '../library/architecture/eave-maguri.js';
-import { saraeHeadLods } from '../library/architecture/sarae-head.js';
+import { saraeHeadLods, chunyeoHeadLods } from '../library/architecture/sarae-head.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -231,6 +231,7 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
   // 추녀(모서리 대각 큰 보)와 그 위 사래, 처마선을 따라 도는 평고대
   const wood = new Mesh3(), dark = new Mesh3();
   const sarae = saraeHeadLods(M.textures), saraeHeads = [];
+  const chunyeo = chunyeoHeadLods(M.textures), chunyeoHeads = [];
   const crease = (t, dy) => { // 처마 모서리에서 t 만큼 안쪽 대각선 위 점. t 가 음수면 모서리 밖으로 나간 꼬리
     return (sx, sz) => {
       const p = S.P(sx * (S.ex - t), sz * (S.ez - t), 'h', V(), dy);
@@ -247,6 +248,13 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
       for (let i = 0; i <= n; i++) pts.push(crease(t0 + (-0.3 - t0) * (i / n), -DEPTH.hip)(sx, sz));   // 추녀 끝도 용두 밑까지만 내민다는 뜻
       // 추녀: 위가 약간 좁은 큰 네모 보
       sweep(wood, pts, rrect(0, -0.17, 0.34, 0.34, 0.04, 2), [1, 1, 1], { caps: true });
+      if (chunyeo) {   // 추녀 끝도 민판 대신 블렌더 마구리(테 · 띠 · 연화 원판)를 씌운다는 뜻
+        const cTip = pts[pts.length - 1], cDir = cTip.clone().sub(pts[pts.length - 2]).normalize();
+        const cX = V().crossVectors(V(0, 1, 0), cDir).normalize(), cY = V().crossVectors(cDir, cX).normalize();
+        const arr = new Float32Array(16);
+        setBasis(arr, 0, cX, cY, cDir, cTip, 1, 1, 1);
+        chunyeoHeads.push({ mat: arr, col: [1, 1, 1], x: cTip.x, y: cTip.y, z: cTip.z });
+      }
       const t1 = 2.0;
       for (let i = 0; i <= 10; i++) pts2.push(crease(t1 + (-0.2 - t1) * (i / 10), -DEPTH.sarae)(sx, sz));   // 사래는 용두 밑에서 끝난다는 뜻 (앞으로 삐져나와 빨간 네모 입처럼 보이던 것을 줄였다)
       sweep(wood, pts2, rrect(0, -0.09, 0.22, 0.18, 0.03, 2), [1, 1, 1], { caps: false });
@@ -291,6 +299,7 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
     sweep(dark, rimPts(false, s), rrect(0, -0.07, 0.1, 0.14, 0.02, 2), [0.11, 0.028, 0.018], { caps: true });
   }
   if (sarae && saraeHeads.length) group.add(chunkedLod(saraeHeads, sarae, M.vcol, { chunk: 12 }));
+  if (chunyeo && chunyeoHeads.length) group.add(chunkedLod(chunyeoHeads, chunyeo, M.vcol, { chunk: 12 }));
   const add = (mesh, mat) => {
     const g = mesh.toGeometry();
     if (!g) return;

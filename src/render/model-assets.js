@@ -19,18 +19,6 @@ async function geometryOf(file) {
   return geo;
 }
 
-/** 서수상 LOD 셋(상세·중간·단순)을 읽는다는 뜻. 하나라도 실패하면 통째로 undefined */
-async function loadSeosu() {
-  if (new URLSearchParams(location.search).get('seosu') === 'old') return undefined;   // 옛 코드 모델과 비교·측정하려는 스위치라는 뜻
-  try {
-    const [detail, mid, far] = await Promise.all(['detail', 'mid', 'far'].map((k) => geometryOf(`seosu-${k}.glb`)));
-    return { detail, mid, far };
-  } catch (e) {
-    console.warn('[model-assets] 서수 glb 를 못 읽어서 옛 코드 모델을 씁니다:', e.message);
-    return undefined;
-  }
-}
-
 /** LOD 셋(상세·중간·단순)을 읽는다는 뜻. 하나라도 실패하면 통째로 undefined 이고 호출한 쪽이 옛 코드 모델로 돌아간다 */
 async function loadLods(stem, flag) {
   if (new URLSearchParams(location.search).get(flag) === 'old') return undefined;   // 옛 코드 모델 강제 스위치
@@ -44,6 +32,15 @@ async function loadLods(stem, flag) {
 }
 
 const JAPSANG_KINDS = ['daedang', 'sonhaeng', 'jeopal', 'sahwa'];   // 대당사부 · 손행자 · 저팔계 · 사화상 (tools/blender/japsang.py 와 같은 순서)
+
+/** 서수상 LOD 셋을 읽는다는 뜻. 기본 해치는 필수(실패하면 통째로 undefined), 말·이리는 없으면 undefined 로 두고 해치로 대신한다 */
+async function loadSeosu() {
+  if (new URLSearchParams(location.search).get('seosu') === 'old') return undefined;   // 옛 코드 모델과 비교·측정하려는 스위치라는 뜻
+  const base = await loadLods('seosu', 'seosu-base-none');
+  if (!base) return undefined;
+  const [horse, wolf] = await Promise.all([loadLods('seosu-horse', 'seosu-horse-none'), loadLods('seosu-wolf', 'seosu-wolf-none')]);
+  return { ...base, horse, wolf };
+}
 
 /** 잡상 네 종을 읽는다는 뜻. 하나라도 실패하면 통째로 undefined */
 async function loadJapsang() {
