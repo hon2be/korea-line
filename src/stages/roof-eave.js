@@ -33,28 +33,45 @@ function rafterGeo(simple = false) {
   return m.toGeometry();
 }
 
-/** 서까래 끝 마구리: 붉은 원판 안에 연꽃 꽃잎이 도드라진 모양이라는 뜻. +z 가 바깥 */
+/**
+ * 서까래 끝 마구리: 붉은 원판 위에 연꽃잎이 도드라진 모양이라는 뜻. +z 가 바깥.
+ * 근경(simple 아님)은 바깥 테두리를 18각으로 둥글게 하고, 꽃잎 여덟 장은 뾰족한 잎 윤곽을 한 장씩 돌기로 세운다
+ */
 function maguriGeo(simple = false) {
   const m = new Mesh3();
-  const disc = (r, z, c, n = 10) => {
-    const ctr = m.v(0, 0, z, c);
+  const fan = (r, z, c, n, k = 1) => {
+    const ctr = m.v(0, 0, z, c, k);
     const ids = [];
-    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; ids.push(m.v(Math.cos(a) * r, Math.sin(a) * r, z, c)); }
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; ids.push(m.v(Math.cos(a) * r, Math.sin(a) * r, z, c, k)); }
     for (let i = 0; i < n; i++) m.tri(ctr, ids[i], ids[(i + 1) % n]);
   };
   const red = rgb(0x9a3a26), pale = rgb(0xdcc3a0), mid = rgb(0xb8532f), dk = rgb(0x6c261a);
-  if (simple) { disc(R_RAF + 0.004, 0.012, red, 6); return m.toGeometry(); }
-  disc(R_RAF + 0.004, 0.012, red);
-  disc(0.066, 0.02, pale);
-  // 꽃잎 여섯 장: 붉은 꽃잎이 흰 바탕 위로 솟는다
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2, cx = Math.cos(a) * 0.036, cy = Math.sin(a) * 0.036;
-    const c = m.v(cx, cy, 0.03, mid);
-    const ids = [];
-    for (let j = 0; j < 4; j++) { const b = (j / 4) * Math.PI * 2; ids.push(m.v(cx + Math.cos(b) * 0.019, cy + Math.sin(b) * 0.019, 0.02, mid)); }
-    for (let j = 0; j < 4; j++) m.tri(c, ids[j], ids[(j + 1) % 4]);
+  if (simple) { fan(R_RAF + 0.004, 0.012, red, 6); return m.toGeometry(); }
+  const NR = 18;
+  fan(R_RAF + 0.004, 0.012, red, NR);
+  // 테두리 안쪽에 낮게 솟은 고리를 한 겹 더 둔다 (원판 가장자리가 두툼해 보인다는 뜻)
+  const rim = (r0, r1, z0, z1, c, k) => {
+    const A = [], B = [];
+    for (let i = 0; i < NR; i++) { const a = (i / NR) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a); A.push(m.v(ca * r0, sa * r0, z0, c, k)); B.push(m.v(ca * r1, sa * r1, z1, c, k)); }
+    for (let i = 0; i < NR; i++) { const j = (i + 1) % NR; m.quad(A[i], A[j], B[i], B[j]); }
+  };
+  rim(R_RAF + 0.004, R_RAF - 0.006, 0.012, 0.02, mid, 0.9);
+  fan(0.066, 0.02, pale, NR);
+  // 연꽃잎: 가운데에서 바깥으로 뻗는 뾰족한 잎. 꼭짓점 다섯 개 윤곽에 능선이 솟는다
+  const PET = 8;
+  for (let i = 0; i < PET; i++) {
+    const a = ((i + 0.5) / PET) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+    const at = (r, w, z, c, k = 1) => m.v(ca * r - sa * w, sa * r + ca * w, z, c, k);
+    const base = at(0.022, 0, 0.022, mid, 0.8);
+    const l0 = at(0.036, -0.016, 0.026, mid), r0 = at(0.036, 0.016, 0.026, mid);
+    const l1 = at(0.054, -0.012, 0.028, mid, 1.1), r1 = at(0.054, 0.012, 0.028, mid, 1.1);
+    const tip = at(0.074, 0, 0.03, mid, 1.2);
+    const ridge = at(0.05, 0, 0.034, mid, 1.25);       // 잎맥 능선
+    m.tri(base, l0, r0);
+    m.tri(l0, l1, ridge); m.tri(l0, ridge, base); m.tri(r0, ridge, r1); m.tri(r0, base, ridge);
+    m.tri(l1, tip, ridge); m.tri(r1, ridge, tip);
   }
-  disc(0.018, 0.026, dk, 6);
+  fan(0.02, 0.028, dk, 8);
   return m.toGeometry();
 }
 

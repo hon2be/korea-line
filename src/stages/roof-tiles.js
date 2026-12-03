@@ -2,7 +2,8 @@
 // 한 쌍(암키와 한 장 + 오른쪽 이음 수키와)을 인스턴스 하나로 두고, 곡면 법선·경사에 맞춰 눕힌다
 // 가까우면 상세 쌍, 멀면 단순 쌍, 더 멀면 인스턴스를 빼고 밑 바탕 면(노멀 요철)만 남긴다는 뜻
 import * as THREE from 'three/webgpu';
-import { Mesh3, rgb, hash2, setBasis, chunkedLod } from './roof-util.js';
+import { Mesh3, rgb, hash2, vnoise2, setBasis, chunkedLod } from './roof-util.js';
+import { roofClay } from './roof-mat.js';
 
 export const PW = 0.34;      // 암키와 한 장 폭 (수키와 줄 간격)
 export const TL = 0.28;      // 한 줄이 비치는 길이
@@ -95,14 +96,36 @@ export function sumaksaeGeo(simple = false) {
   const a0 = ring(-len, R_SU * 0.9), a1 = ring(0, R_SU);
   for (let k = 0; k < nA; k++) { m.tri(a0[k], a0[k + 1], a1[k]); m.tri(a0[k + 1], a1[k + 1], a1[k]); }
   if (simple) { disc(0.088, 0.02, 0.9, 8); return m.toGeometry(); }
-  // 문양 판: 바깥 테두리 → 솟은 고리 → 안쪽 판 → 가운데 꽃술. 각각 조금씩 앞으로 나온다
-  cyl(0.088, 0, 0.026, 0.85);
-  disc(0.088, 0.026, 0.7);
-  cyl(0.064, 0.026, 0.04, 1.0);
-  disc(0.064, 0.04, 1.0);
-  disc(0.046, 0.043, 0.62, 8);
-  cyl(0.024, 0.043, 0.056, 1.0, 8);
-  disc(0.024, 0.056, 1.05, 8);
+  // 문양 판: 바깥 테두리(18각) → 연주문 구슬 → 솟은 고리 → 안쪽 판 → 연꽃잎 여덟 장 → 꽃술
+  const N = 18;
+  cyl(0.088, 0, 0.026, 0.85, N);
+  disc(0.088, 0.026, 0.7, N);
+  // 가장자리 구슬 띠(연주문): 작은 네모뿔 열두 개
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), r = 0.077, w = 0.0085;
+    const tx = -sa * w, ty = ca * w, rx = ca * w, ry = sa * w;
+    const P = (dx, dy, z, k) => m.v(ca * r + dx, cy + sa * r + dy, z, white, k);
+    const b0 = P(-tx - rx, -ty - ry, 0.026, 0.8), b1 = P(tx - rx, ty - ry, 0.026, 0.8), b2 = P(tx + rx, ty + ry, 0.026, 0.8), b3 = P(-tx + rx, -ty + ry, 0.026, 0.8);
+    const top = P(0, 0, 0.037, 1.15);
+    m.tri(b1, b0, top); m.tri(b2, b1, top); m.tri(b3, b2, top); m.tri(b0, b3, top);
+  }
+  cyl(0.064, 0.026, 0.04, 1.0, N);
+  disc(0.064, 0.04, 1.0, N);
+  // 연꽃잎: 가운데에서 바깥으로 뻗는 뾰족한 잎 윤곽에 능선이 솟는다
+  for (let i = 0; i < 8; i++) {
+    const a = ((i + 0.5) / 8) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+    const at = (rr, w, z, k) => m.v(ca * rr - sa * w, cy + sa * rr + ca * w, z, white, k);
+    const base = at(0.018, 0, 0.043, 0.7);
+    const l0 = at(0.03, -0.014, 0.047, 0.95), r0 = at(0.03, 0.014, 0.047, 0.95);
+    const l1 = at(0.047, -0.011, 0.049, 1.05), r1 = at(0.047, 0.011, 0.049, 1.05);
+    const tip = at(0.06, 0, 0.05, 1.1), ridge = at(0.042, 0, 0.054, 1.2);
+    m.tri(base, l0, r0);
+    m.tri(l0, l1, ridge); m.tri(l0, ridge, base); m.tri(r0, ridge, r1); m.tri(r0, base, ridge);
+    m.tri(l1, tip, ridge); m.tri(r1, ridge, tip);
+  }
+  disc(0.016, 0.056, 0.62, 8);
+  cyl(0.012, 0.056, 0.066, 1.0, 8);
+  disc(0.012, 0.066, 1.05, 8);
   return m.toGeometry();
 }
 
@@ -156,14 +179,21 @@ export function surfaceFrame(S, x, z, mode, ox, oz, e = 0.1) {
 const TILE_BASE = [0x56616d, 0x4f5a66, 0x5b6672, 0x47525e];
 const _col = new THREE.Color();
 
-/** 기와 한 줄의 색: 줄·장마다 톤이 다르고 가끔 새로 얹은 밝은 장과 이끼 낀 장이 섞인다는 뜻 */
+/**
+ * 기와 한 장의 색. 장마다 톤이 다르고, 수키와 줄(열) 하나가 같이 약간 밝거나 어둡고, 줄(행)마다도 조금 다르다는 뜻.
+ * 구역 단위 해시 대신 부드러운 노이즈를 써서 멀리서 색이 네모 블록으로 갈리지 않게 한다 (변주 주기는 한두 줄 단위)
+ */
 function tileColor(i, j, seed, out) {
-  const h = hash2(i, j, seed), h2 = hash2(i + 91, j + 17, seed), patch = hash2(i >> 3, j >> 3, seed + 5);
+  const h = hash2(i, j, seed), h2 = hash2(i + 91, j + 17, seed);
+  const lineTone = hash2(i, 5, seed + 21) - 0.5;          // 수키와 줄 하나의 톤
+  const rowTone = hash2(7, j, seed + 33) - 0.5;           // 가로 한 단의 톤
+  const soft = vnoise2(i * 0.42, j * 0.42, seed + 5);     // 서서히 변하는 얼룩 (블록 경계가 없다)
   _col.set(TILE_BASE[Math.floor(h2 * 4) % 4]);
-  let k = 0.8 + 0.4 * h + 0.22 * (patch - 0.5);
-  if (hash2(i, j, seed + 3) > 0.985) k *= 1.55;      // 새로 얹은 밝은 기와
+  let k = 0.84 + 0.3 * h + 0.16 * lineTone + 0.1 * rowTone + 0.2 * (soft - 0.5);
+  if (hash2(i, j, seed + 3) > 0.985) k *= 1.5;            // 새로 얹은 밝은 기와
   out[0] = _col.r * k; out[1] = _col.g * k; out[2] = _col.b * k;
-  if (patch > 0.82) { out[0] *= 0.92; out[1] *= 1.05; out[2] *= 0.9; }   // 이끼 기운
+  const moss = vnoise2(i * 0.3 + 40, j * 0.3 + 13, seed + 8);
+  if (moss > 0.74) { const w = Math.min(1, (moss - 0.74) * 8); out[0] *= 1 - 0.08 * w; out[1] *= 1 + 0.05 * w; out[2] *= 1 - 0.1 * w; }   // 이끼 기운
   return out;
 }
 
@@ -240,7 +270,7 @@ export function buildTiles(S, M, { seed = 1, reach = 1e9, chunk = 12, nearDist =
   for (const s of [1, -1]) laySide('S', s, fid++);
 
   // 묶음마다 LOD: 가까이는 상세 쌍, 중간은 단순 쌍, 멀리는 비운다는 뜻 (밑 바탕 면이 기와 줄 무늬를 대신한다)
-  const group = chunkedLod(items, [{ geo: geoNear, dist: 0 }, { geo: geoFar, dist: nearDist }], M.vcol, { chunk, hideAt: farDist });
+  const group = chunkedLod(items, [{ geo: geoNear, dist: 0 }, { geo: geoFar, dist: nearDist }], roofClay(), { chunk, hideAt: farDist });
   group.name = 'tiles';
   group.userData.units = stats.units;
   return group;
@@ -281,7 +311,7 @@ export function buildMakse(S, M, { seed = 1, tint = 0x7e8086, chunk = 40 } = {})
     }
   };
   for (const s of [1, -1]) { lay(true, s); lay(false, s); }
-  const g = chunkedLod(list, [{ geo: maksePairGeo(false), dist: 0 }, { geo: maksePairGeo(true), dist: 40 }], M.vcolDouble ?? M.vcol, { chunk, cast: false });
+  const g = chunkedLod(list, [{ geo: maksePairGeo(false), dist: 0 }, { geo: maksePairGeo(true), dist: 40 }], roofClay({ double: true }), { chunk, cast: false });
   g.name = 'makse';
   g.userData.count = list.length * 2;
   return g;

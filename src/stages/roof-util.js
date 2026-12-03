@@ -14,16 +14,27 @@ export function hash2(a, b = 0, c = 0) {
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 }
 
+/** 부드러운 2차원 값 노이즈(0~1). 정수 격자 해시를 smoothstep 으로 잇는다는 뜻 (블록 경계 없이 색이 서서히 변하게) */
+export function vnoise2(x, y, seed = 0) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy, seed), b = hash2(ix + 1, iy, seed), c = hash2(ix, iy + 1, seed), d = hash2(ix + 1, iy + 1, seed);
+  return (a + (b - a) * ux) * (1 - uy) + (c + (d - c) * ux) * uy;
+}
+
 const _c = new THREE.Color();
 export const rgb = (hex) => { _c.set(hex); return [_c.r, _c.g, _c.b]; };
 
 /** 정점 색이 있는 삼각형 모음이라는 뜻. 합쳐서 한 지오메트리로 뽑는다 */
 export class Mesh3 {
-  constructor() { this.pos = []; this.col = []; this.idx = []; }
+  constructor() { this.pos = []; this.col = []; this.idx = []; this.uv = []; this.hasUV = false; }
   get count() { return this.pos.length / 3; }
-  v(x, y, z, c = [1, 1, 1], k = 1) {
+  // uv 는 고르게 주고 싶은 정점만 넘긴다는 뜻 (안 주면 0,0 이고 하나라도 주면 지오메트리에 uv 가 붙는다)
+  v(x, y, z, c = [1, 1, 1], k = 1, uv = null) {
     this.pos.push(x, y, z);
     this.col.push(c[0] * k, c[1] * k, c[2] * k);
+    if (uv) { this.uv.push(uv[0], uv[1]); this.hasUV = true; } else this.uv.push(0, 0);
     return this.count - 1;
   }
   tri(a, b, c) { this.idx.push(a, b, c); }
@@ -33,18 +44,19 @@ export class Mesh3 {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    if (this.hasUV) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setIndex(this.idx);
     g.computeVertexNormals();
     return g;
   }
   /** 다른 지오메트리를 행렬로 옮겨 이 메시에 붙인다는 뜻 (정점 색은 mul 로 곱한다) */
   addGeo(geo, matrix, tint = [1, 1, 1]) {
-    const p = geo.attributes.position, c = geo.attributes.color;
+    const p = geo.attributes.position, c = geo.attributes.color, uv = geo.attributes.uv;
     const base = this.count, v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(matrix);
       const cc = c ? [c.getX(i), c.getY(i), c.getZ(i)] : [1, 1, 1];
-      this.v(v.x, v.y, v.z, [cc[0] * tint[0], cc[1] * tint[1], cc[2] * tint[2]]);
+      this.v(v.x, v.y, v.z, [cc[0] * tint[0], cc[1] * tint[1], cc[2] * tint[2]], 1, uv ? [uv.getX(i), uv.getY(i)] : null);
     }
     const ix = geo.index;
     if (ix) for (let i = 0; i < ix.count; i++) this.idx.push(base + ix.getX(i));
@@ -88,7 +100,7 @@ const _t = new THREE.Vector3(), _s = new THREE.Vector3(), _w = new THREE.Vector3
  * 곡선(path)을 따라 단면(profile)을 쓸어 관을 만든다는 뜻. 단면은 (옆, 위) 좌표이고 반시계로 돈다.
  * color 는 [r,g,b] 하나이거나 (점 번호, 길이비율) → [r,g,b] 함수. scale 이 있으면 길이비율에 따라 단면을 키우고 줄인다
  */
-export function sweep(m, path, profile, color = [1, 1, 1], { caps = true, scale = null, up = _up, roll = null } = {}) {
+export function sweep(m, path, profile, color = [1, 1, 1], { caps = true, scale = null, up = _up, roll = null, uv = false } = {}) {
   const n = path.length, K = profile.length;
   const rings = [];
   let acc = 0;
@@ -115,7 +127,7 @@ export function sweep(m, path, profile, color = [1, 1, 1], { caps = true, scale 
       ring.push(m.v(
         path[i].x + (_s.x * px + _w.x * py) * f,
         path[i].y + (_s.y * px + _w.y * py) * f,
-        path[i].z + (_s.z * px + _w.z * py) * f, c));
+        path[i].z + (_s.z * px + _w.z * py) * f, c, 1, uv ? [k / K, lens[i]] : null));   // uv.y 는 길이 방향 미터라는 뜻
     }
     rings.push(ring);
   }
