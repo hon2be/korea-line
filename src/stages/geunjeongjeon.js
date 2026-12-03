@@ -12,6 +12,7 @@ import {
   Batch, instanced, buildHall, xf, tintPaint, plaqueMaterial,
   deumeGeo, hyangroGeo,
 } from './parts.js';
+import { seosuModelLods } from '../library/structure/statue-seosu.js';
 import {
   bevelGeo, lodChunks, seosuDetailGeo, seosuFarGeo, balusterSegGeo, pumgyeShapeGeo, pumgyeTabGeos, bonghwangGeo, isuGeo,
 } from './parts-detail.js';
@@ -168,6 +169,7 @@ export function build({ textures }) {
 
   // ---------- 난간: 하엽동자 + 지복석 + 엄지석, 법주 위에 서수상 ----------
   const balusters = [], seosu = [];
+  const seosuModel = seosuModelLods(textures);   // 블렌더 모델이 읽혔으면 그걸 쓰고, 아니면 옛 코드 모델이라는 뜻
   const rail = (x0, z0, x1, z1, y0, outYaw) => {
     const len = Math.hypot(x1 - x0, z1 - z0);
     const ry = Math.atan2(x1 - x0, z1 - z0);
@@ -183,7 +185,7 @@ export function build({ textures }) {
       S.slab(stone, 0.4, 1.0, 0.4, 0, 0.24, s);
       S.slab(stoneLight, 0.52, 0.12, 0.52, 0, 1.22, s);
       S.slab(stoneLight, 0.34, 0.1, 0.34, 0, 1.34, s);
-      seosu.push(new THREE.Matrix4().multiplyMatrices(F, xf(0, 1.44, s, 0, outYaw - ry, 0, 1.55)));
+      seosu.push(new THREE.Matrix4().multiplyMatrices(F, seosuModel ? xf(0, 1.44 - seosuModel.sink, s, 0, outYaw - ry, 0, seosuModel.scale) : xf(0, 1.44, s, 0, outYaw - ry, 0, 1.55)));
       if (k < n) {
         const seg = len / n, m = Math.max(1, Math.floor((seg - 0.5) / 0.5));
         for (let j = 0; j < m; j++) balusters.push(new THREE.Matrix4().multiplyMatrices(F, xf(0, 0.18, s + ((j + 0.5) * seg) / m)));
@@ -207,7 +209,8 @@ export function build({ textures }) {
   doRail(UP, floorY, [[-4.25, 4.25]], [[-2.85, 2.85]], [[-9.25, -4.75], [4.75, 9.25]]);
   // 하엽동자와 서수는 가까우면 상세형, 멀면 단순형이라는 뜻 (그림자는 단순형만)
   lodChunks(root, [{ geo: balusterSegGeo(16), dist: 0 }, { geo: balusterSegGeo(6, true), dist: 26 }], stone, balusters, { chunk: 9 });
-  lodChunks(root, [{ geo: seosuDetailGeo(), dist: 0 }, { geo: seosuFarGeo(), dist: 30 }], stoneLight, seosu, { chunk: 12 });
+  if (seosuModel) lodChunks(root, seosuModel.levels, seosuModel.material, seosu, { chunk: 12 });
+  else lodChunks(root, [{ geo: seosuDetailGeo(), dist: 0 }, { geo: seosuFarGeo(), dist: 30 }], stoneLight, seosu, { chunk: 12 });
 
   // ---------- 본당 ----------
   const hall = buildHall({ M, seed: 3, lower: HALL_LOWER, upper: HALL_UPPER });

@@ -29,6 +29,19 @@ export const PARTS = {
     // 느티 설정(spread 14 · blobs 18) 기준. 회화(spread 10 · blobs 14)는 near 2352 · mid 452 · far 96
     tris: { near: 2940, mid: 556, far: 116 },
   },
+  'statue-seosu': {
+    category: 'structure', kind: 'model', name: '서수상 (블렌더 모델)',
+    path: 'structure/statue-seosu.js',
+    exports: ['seosuModelLods'],
+    load: () => import('./structure/statue-seosu.js'),
+    usedBy: [1],
+    // 모양은 tools/blender/seosu.py 가 시드 7 로 만든 glb. 모델이 안 읽히면 null 을 돌려 옛 코드 모델로 돌아간다
+    params: { seed: 'int (블렌더 스크립트 인자)' },
+    lod: { near: { maxDist: 26 }, mid: { maxDist: 75 }, far: {} },
+    instancing: 'instanced',
+    requires: ['material/seosu-granite', 'model:seosu'],
+    tris: { near: 8500, mid: 2200, far: 340 },
+  },
 };
 
 // 재질은 부품이 직접 만들지 않고 requires 로 가리킨다. 파일은 material/ 에 있다
@@ -40,5 +53,13 @@ export const MATERIALS = {
     load: () => import('./material/foliage-bark.js'),
     usedBy: [1],
     requires: ['texture:noise'],
+  },
+  'seosu-granite': {
+    category: 'material', kind: 'material', name: '서수상 화강암 (줄눈 없음 · 정점 AO)',
+    path: 'material/seosu-granite.js',
+    exports: ['seosuGranite'],
+    load: () => import('./material/seosu-granite.js'),
+    usedBy: [1],
+    requires: ['texture:noise', 'texture:bakseokSlab'],
   },
 };

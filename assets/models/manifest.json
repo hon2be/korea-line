@@ -1,0 +1,26 @@
+{
+  "models": [
+    {
+      "id": "seosu",
+      "files": [
+        "seosu-detail.glb",
+        "seosu-mid.glb",
+        "seosu-far.glb"
+      ],
+      "generator": "tools/blender/seosu.py",
+      "seed": 7,
+      "blender": "5.2.3 LTS",
+      "tris": {
+        "detail": 8500,
+        "mid": 2200,
+        "far": 340
+      },
+      "units": "m",
+      "axes": "+Y 위 · 정면 +Z · 원점은 연꽃 받침 바닥 가운데 (블렌더 Z 위 · 정면 -Y 에서 glTF 내보내기로 변환)",
+      "uv": "상자 투영 미터 좌표(면이 향한 큰 축으로 펴서 알갱이 텍스처를 1m 당 1 로 입힌다는 뜻)",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(정점 AO 흑백)",
+      "use": "근정전 월대 난간 엄지기둥 위 서수 96개 (InstancedMesh, 상세 30m 안 · 중간 · 단순 LOD)",
+      "note": "재질은 비워 두고 three 에서 입힌다. Draco 안 씀. 조사 근거는 대략 형태(로드뷰에서 작게만 보임)이고 눈·입·송곳니·뿔·갈기 세부는 추정"
+    }
+  ]
+}
