@@ -6,14 +6,14 @@ import { buildScenery } from './scenery.js';
 import { outerGround } from './scenery-ground.js';
 import {
   stoneMaterial, paint, tileMaterial, dancheongBand, mesh, GRANITE,
-  woodColumn, woodColumnTextured, bakseokYardMaterial, bakseokSlabMaterial, graniteTextured, plasterWallTextured, woodBeam, plasterWall, yangseong, marbleStone, vcolWeathered, dancheongGongpo, dancheongBoard,
+  woodColumn, woodColumnTextured, bakseokYardMaterial, bakseokBlockMaterial, bakseokSlabMaterial, graniteTextured, plasterWallTextured, woodBeam, plasterWall, yangseong, marbleStone, vcolWeathered, dancheongGongpo, dancheongBoard,
 } from './kit.js';
 import {
   Batch, instanced, buildHall, xf, tintPaint, plaqueMaterial,
   deumeGeo, hyangroGeo,
 } from './parts.js';
 import {
-  bevelGeo, lodChunks, seosuDetailGeo, seosuFarGeo, balusterSegGeo, pumgyeShapeGeo, bonghwangGeo, isuGeo,
+  bevelGeo, lodChunks, seosuDetailGeo, seosuFarGeo, balusterSegGeo, pumgyeShapeGeo, pumgyeTabGeos, bonghwangGeo, isuGeo,
 } from './parts-detail.js';
 
 const TIER = 1.36;         // 월대 한 단 높이. 상하 합 2.72m 에 맞췄다는 뜻 (계단 여섯 칸이면 한 칸 약 0.23m)
@@ -232,32 +232,33 @@ export function build({ textures }) {
   root.add(hall.group);
 
   // ---------- 월대 위 소품: 드므(큰 청동 항아리) · 향로 ----------
-  const bronze = tintPaint(0x4b3f29, 0.5, 0.4);
+  const bronze = tintPaint(0x6a5a3a, 0.55, 0.25);   // 그늘에서 칠흑이 되지 않게 밝은 청동색에 금속성은 낮춘다는 뜻
+  bronze.emissive = new THREE.Color(0x1e160c);   // 그늘에서도 완전한 칠흑이 되지 않게 최소 밝기를 준다는 뜻
   const deume = [], hyangro = [];
   const pedestal = (x, y, z, w) => { S.slab(stoneDark, w, 0.5, w, x, y, z); S.slab(stone, w + 0.5, 0.18, w + 0.5, x, y, z); };
   for (const s of [-1, 1]) {
     pedestal(s * 15.5, floorY, 19.5, 1.7);
-    deume.push(xf(s * 15.5, floorY + 0.2, 19.5, 0, 0, 0, 1.05));
+    deume.push(xf(s * 15.5, floorY - 0.06, 19.5, 0, 0, 0, 1.05));   // 항아리 바닥(로컬 0.5)이 받침 윗면(0.5)에 딱 앉게 낮췄다는 뜻
     pedestal(s * 9.0, floorY, 20.2, 1.9);
-    hyangro.push(xf(s * 9.0, floorY + 0.2, 20.2, 0, rng.range(0, 6), 0, 1.15));
+    hyangro.push(xf(s * 9.0, floorY + 0.47, 20.2, 0, rng.range(0, 6), 0, 1.15));
     pedestal(s * 12.5, TIER, 28.0, 1.9);
-    hyangro.push(xf(s * 12.5, TIER + 0.2, 28.0, 0, rng.range(0, 6), 0, 1.15));
+    hyangro.push(xf(s * 12.5, TIER + 0.47, 28.0, 0, rng.range(0, 6), 0, 1.15));
     pedestal(s * 20.5, TIER, 28.5, 1.7);
-    deume.push(xf(s * 20.5, TIER + 0.2, 28.5, 0, 0, 0, 1.05));
+    deume.push(xf(s * 20.5, TIER - 0.06, 28.5, 0, 0, 0, 1.05));
   }
   root.add(instanced(deumeGeo(), bronze, deume));
   root.add(instanced(hyangroGeo(), bronze, hyangro));
 
   // ---------- 어도와 품계석 ----------
   // 어도는 가운데 줄이 한 뼘 높고 양옆이 낮은 세 줄 길이라는 뜻
-  // 어도는 큰 판석 줄눈이 있어야 해서 절차 재질을 그대로 쓴다는 뜻 (구운 그림에는 아직 큰 판석이 없다)
-  const doMid = stoneMaterial(textures, { base: 0xa5998a, tile: 40, cells: 1.4 });   // 박석 그림과 같은 담회갈색으로 맞췄다는 뜻
-  const doSide = stoneMaterial(textures, { base: 0x948a7d, tile: 56, cells: 1 });
+  // 어도는 마당 박석 그림을 미터 uv 로 읽는다는 뜻 (옛 절차 재질은 8m 위에서 사각 깍두기 모자이크로 보였다)
+  const doMid = bakseokBlockMaterial(textures, { tint: [1.07, 1.05, 1.0] });
+  const doSide = bakseokBlockMaterial(textures, { tint: [0.97, 0.95, 0.92] });
   S.slab(doMid, 3.4, 0.22, 61, 0, 0, 65.5);
   S.slab(doSide, 1.7, 0.13, 61, -2.55, 0, 65.5);
   S.slab(doSide, 1.7, 0.13, 61, 2.55, 0, 65.5);
   const rank = [], tabs = [];
-  const tabGeo = bevelGeo(0.26, 0.36, 0.045, 0.012);
+  const tabGeos = pumgyeTabGeos();
   for (let i = 0; i < 12; i++) {
     for (const sd of [-1, 1]) {
       const z = 42 + i * 4.1 + rng.range(-0.04, 0.04);
@@ -270,7 +271,9 @@ export function build({ textures }) {
   const marble = marbleStone(textures);
   root.add(instanced(pumgyeShapeGeo(), marble, rank.slice(1)));
   root.add(instanced(pumgyeShapeGeo(), marbleStone(textures, { base: 0xd8cba0 }), rank.slice(0, 1)));
-  root.add(instanced(tabGeo, M.tint, tabs, { colors: tabs.map(() => new THREE.Color(0x4a443c)), cast: false }));
+  // 표지판은 밝은 석재색 틀과 한 뼘 들어간 조금 어두운 면(칠흑 평면이 아니라는 뜻)
+  root.add(instanced(tabGeos.frame, M.tint, tabs, { colors: tabs.map(() => new THREE.Color(0xcfc6b2)), cast: false }));
+  root.add(instanced(tabGeos.face, M.tint, tabs, { colors: tabs.map(() => new THREE.Color(0x9a8e78)), cast: false }));
   // 조정 박석 사이 배수 홈: 가늘고 어두운 줄을 몇 가닥 긋는다는 뜻
   const drain = new Batch();
   for (let k = 0; k < 6; k++) {

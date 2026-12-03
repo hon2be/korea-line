@@ -62,35 +62,53 @@ function graniteColor(gr, cellTone, warm) {
   c = mixRGB(c, FLECK, gr.fleck * 0.28);                              // 장석 알갱이
   const bk = gr.biotite * 0.55;                                       // 흑운모 점
   c = mixRGB(c, BIOTITE, bk * 0.7);
-  c = mixRGB(c, [c[0] * 0.66, c[1] * 0.66, c[2] * 0.66], gr.dark * 0.5);          // 검은 변색 (면적 약 20%)
-  c = mixRGB(c, [c[0] * BROWN[0], c[1] * BROWN[1], c[2] * BROWN[2]], gr.brown * 0.45);   // 갈색 변색 (약 11%)
+  c = mixRGB(c, [c[0] * 0.66, c[1] * 0.66, c[2] * 0.66], gr.dark * 0.3);          // 검은 변색 (면적 약 20%, 반복 완화로 세기를 낮췄다)
+  c = mixRGB(c, [c[0] * BROWN[0], c[1] * BROWN[1], c[2] * BROWN[2]], gr.brown * 0.28);   // 갈색 변색 (약 11%)
   c = mixRGB(c, LICHEN, gr.lich * 0.34);                              // 생물 피복 (약 14%)
   return c;
 }
 
 /**
- * 불규칙 다각형 박석 한 판(8m x 8m). 이음새 없이 이어붙이는 용도: 조정 바닥, 월대 위 바닥.
+ * 직사각 판석을 줄 어긋나게 쌓은 박석 한 판(8m x 8m, 줄 6 · 줄당 5장). 이음새 없이 이어붙이는 용도: 조정 바닥, 월대 위 바닥.
  * 그림 한 변 = 8m 로 가정해서 텍셀 밀도는 128px/m 다.
  */
 function buildBakseok({ width: w, height: h, seed }) {
   const S = 8, ppm = w / S;
   const r = makeField(w, h), g = makeField(w, h), b = makeField(w, h), hf = makeField(w, h), ro = makeField(w, h), ao = makeField(w, h);
   const vo = {};
-  const NC = 5;                                   // 한 변 5칸 → 평균 박석 1.6m (로드뷰 사진의 근정전 박석이 1.5~2m 급이라 키웠다는 뜻)
+  // 줄을 어긋나게 쌓은 직사각 판석 배치: 줄 높이와 판 길이를 난수로 정하되 합이 정확히 8m 라 이어붙는다는 뜻
+  // (감사 03: 폴리곤 마당과 근경 직사각 판석의 무늬 종류가 달랐고, 로드뷰 박석도 직사각에 가깝다)
+  const norm = (arr, total) => { const sum = arr.reduce((a, c) => a + c, 0); return arr.map((v) => (v * total) / sum); };
+  const rowH = norm(Array.from({ length: 6 }, (_, j) => 0.7 + 0.9 * hashf(j, 91, seed)), S);
+  const rowY = rowH.reduce((acc, hh) => { acc.push(acc[acc.length - 1] + hh); return acc; }, [0]);
+  const rows = rowH.map((hh, j) => {
+    const widths = norm(Array.from({ length: 5 }, (_, k) => 0.7 + 1.5 * hashf(j * 7 + k, 92, seed)), S);
+    return { widths, cum: widths.reduce((acc, ww) => { acc.push(acc[acc.length - 1] + ww); return acc; }, [0]), off: hashf(j, 93, seed) * S };
+  });
+  const NC = 5;                                   // 줄 6 x 5장, 평균 1.3 x 1.6m
   for (let y = 0; y < h; y++) {
     const v = (y + 0.5) / h;
     for (let x = 0; x < w; x++) {
       const u = (x + 0.5) / w, i = y * w + x;
       // 셀 경계가 곧게 안 보이게 좌표를 살짝 흔든다는 뜻 (이어붙기 위해 주기 노이즈만 쓴다)
       const wu = u + 0.016 * fbm(u, v, 4, 4, seed + 21, 5, 0.55), wv = v + 0.016 * fbm(u, v, 4, 4, seed + 22, 5, 0.55);
-      voronoi(wu, wv, NC, NC, seed, 1.0, vo);
-      const edgeM = vo.edge * (S / NC);
+      const Y = ((wv % 1) + 1) % 1 * S;
+      let rj = rowH.length - 1;
+      for (let j = 0; j < rowH.length; j++) if (Y < rowY[j + 1]) { rj = j; break; }
+      const R = rows[rj];
+      const X = ((((wu % 1) + 1) % 1 * S + R.off) % S);
+      let ck = R.widths.length - 1;
+      for (let k = 0; k < R.widths.length; k++) if (X < R.cum[k + 1]) { ck = k; break; }
+      const edgeM = Math.min(X - R.cum[ck], R.cum[ck + 1] - X, Y - rowY[rj], rowY[rj + 1] - Y);
+      const cu = S / NC;
+      vo.rx = ((R.cum[ck] + R.cum[ck + 1]) / 2 - X) / cu; vo.ry = ((rowY[rj] + rowY[rj + 1]) / 2 - Y) / cu;
+      vo.ix = ck + rj * 5; vo.iy = rj;
       const gap = 0.012 + 0.024 * Math.pow(n01(fbm(u, v, 12, 12, seed + 23, 3)), 1.6);                 // 줄눈 폭 1~2.5cm, 군데군데 넓다
       const half = gap / 2;
       const joint = 1 - smoothstep(half - 0.002, half + 0.004, edgeM);
       const roll = smoothstep(half, half + 0.04, edgeM);                                 // 돌 가장자리가 닳아 둥글게 내려가는 폭
       const c1 = hashf(vo.ix, vo.iy, seed + 11), c2 = hashf(vo.ix, vo.iy, seed + 12), c3 = hashf(vo.ix, vo.iy, seed + 13);
-      const tone = 0.88 + 0.22 * c1;
+      const tone = 0.94 + 0.12 * c1;   // 돌마다 밝기 차를 줄인다는 뜻 (8m 한 장이 반복돼 보이는 걸 줄이려고. 얼룩은 재질이 월드 노이즈로 얹는다)
       const warm = c2;
       const gr = grainAt(u, v, S, seed, ppm);
       let col = graniteColor(gr, tone, warm);
@@ -162,7 +180,7 @@ function buildSlab({ width: w, height: h, seed }) {
 export const textures = [
   {
     id: 'granite-bakseok', category: 'stone', width: 1024, height: 1024, seed: 1101, tiling: true, texelDensity: '128 px/m',
-    uv: '그림 한 변 = 월드 8m. 바닥 면은 월드 (x, z)/8 로 평면 투영하거나 지오메트리 UV 를 미터/8 로 둔다. 불규칙 다각형 박석(평균 1.6m)과 줄눈이 들어 있어 어도·조정 바닥용',
+    uv: '그림 한 변 = 월드 8m. 바닥 면은 월드 (x, z)/8 로 평면 투영하거나 지오메트리 UV 를 미터/8 로 둔다. 줄을 어긋나게 쌓은 직사각 판석(줄 6, 평균 1.3 x 1.6m)과 줄눈이 들어 있어 조정 바닥용',
   },
   {
     id: 'granite-bakseok-tile', category: 'stone', width: 1024, height: 1024, seed: 1102, tiling: false, texelDensity: '853 px/m',
