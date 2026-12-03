@@ -158,75 +158,71 @@ const taper = (a, b, r0, r1, seg = 6) => {
 };
 
 /**
- * 서수(해치) 상세형: 옆모습 윤곽을 압출하되 이마·눈썹 턱·콧날·입 가름선(홈)·턱을 윤곽에 넣고,
- * 목에서 등까지 불꽃 모양 갈기 판, 휜 뿔, 눈·눈썹·귀·앞발·꼬리, 연꽃 받침을 덧붙인다는 뜻. +z 가 앞
+ * 서수(해치) 상세형: 옆모습 압출 한 장이 아니라 부위마다 곡면 덩어리(타원체)를 쌓는다는 뜻.
+ * 몸통·가슴·어깨·엉덩이·앞다리가 둥글게 이어지고, 머리는 두개골·이마·눈두덩·볼·주둥이·콧방울·윗입술·아래턱을 따로 부풀린다.
+ * 눈(눈알+눈꺼풀 띠)·콧구멍·이빨·뿔 한 쌍·귀·곡선 갈기·말린 꼬리를 각각 돌출시킨다. +z 가 앞, 웅크려 앉은 자세
  */
 export function seosuDetailGeo() {
   const parts = [];
   const put = (g, m) => { if (m) g.applyMatrix4(m); parts.push(prep(g)); };
-  const s = new THREE.Shape();
-  // 뒤에서 시작해 등 → 목 → 이마 → 눈썹 → 콧등 → 입 가름선 → 턱 → 가슴 순서
-  const P = [[-0.34, 0.02], [-0.37, 0.16], [-0.3, 0.3], [-0.16, 0.36], [0.0, 0.38], [0.07, 0.46], [0.11, 0.58], [0.17, 0.68],
-    [0.26, 0.735], [0.35, 0.72], [0.4, 0.68], [0.38, 0.635], [0.42, 0.6], [0.48, 0.56], [0.52, 0.52], [0.515, 0.475], [0.49, 0.45],
-    [0.37, 0.44], [0.37, 0.365], [0.47, 0.375], [0.46, 0.33], [0.4, 0.3], [0.36, 0.26], [0.35, 0.16], [0.33, 0.08], [0.34, 0.0]];
-  // 입 가름선 네 점과 바닥 두 점만 각을 살리고 나머지는 모서리를 깎아 둥글린다는 뜻
-  const sharpIdx = new Set([0, 25, 16, 17, 18, 19]);
-  let pts = P.map(([x, y], i) => ({ x, y, k: sharpIdx.has(i) }));
-  for (let it = 0; it < 2; it++) {
-    const out = [];
-    const push = (x, y, k) => { const l = out[out.length - 1]; if (!l || Math.hypot(l.x - x, l.y - y) > 1e-6) out.push({ x, y, k }); };
-    pts.forEach((a, i) => {
-      const b = pts[(i + 1) % pts.length];
-      push(a.k ? a.x : a.x * 0.75 + b.x * 0.25, a.k ? a.y : a.y * 0.75 + b.y * 0.25, a.k);
-      push(b.k ? b.x : a.x * 0.25 + b.x * 0.75, b.k ? b.y : a.y * 0.25 + b.y * 0.75, b.k);
-    });
-    pts = out;
-  }
-  s.moveTo(pts[0].x, pts[0].y);
-  pts.slice(1).forEach((p) => s.lineTo(p.x, p.y));
-  s.closePath();
-  // 옆구리가 둥글게 말리도록 두께 쪽 베벨을 크게(0.05), 윤곽 쪽은 작게(0.02) 둔다는 뜻
-  const body = new THREE.ExtrudeGeometry(s, { depth: 0.2, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.022, bevelSegments: 2, curveSegments: 6 });
-  body.translate(0, 0, -0.1);
-  body.applyMatrix4(new THREE.Matrix4().makeRotationY(-Math.PI / 2));
-  put(body);
-  // 갈기: 목~등 선을 따라 불꽃이 뒤로 말리는 판 (끝이 뾰족하게 뒤로 감긴다)
-  const S = [[-0.24, 0.33], [-0.14, 0.375], [-0.04, 0.395], [0.04, 0.43], [0.09, 0.52], [0.12, 0.62], [0.17, 0.7]];
-  const mane = new THREE.Shape();
-  mane.moveTo(S[0][0], S[0][1] - 0.06);
-  mane.lineTo(S[0][0], S[0][1]);
-  for (let i = 0; i < S.length - 1; i++) {
-    const [ax, ay] = S[i], [bx, by] = S[i + 1];
-    const tl = Math.hypot(bx - ax, by - ay), tx = (bx - ax) / tl, ty = (by - ay) / tl, nx = -ty, ny = tx;
-    const mx_ = (ax + bx) / 2, my_ = (ay + by) / 2;
-    mane.quadraticCurveTo(ax + nx * 0.17, ay + ny * 0.17, mx_ + nx * 0.16 - tx * 0.06, my_ + ny * 0.16 - ty * 0.06);
-    mane.quadraticCurveTo(mx_ + nx * 0.05 + tx * 0.02, my_ + ny * 0.05 + ty * 0.02, bx, by);
-  }
-  mane.lineTo(S[S.length - 1][0] - 0.03, S[S.length - 1][1] - 0.1);
-  mane.closePath();
-  const mg = extrudeShape(mane, 0.07, 0.012, 5);
-  mg.applyMatrix4(new THREE.Matrix4().makeRotationY(-Math.PI / 2));
-  put(mg);
-  const sp = (r, x, y, z, sx = 1, sy = 1, sz = 1) => put(new THREE.SphereGeometry(r, 8, 6), mx(x, y, z, 0, 0, 0, sx, sy, sz));
-  sp(0.13, 0, 0.25, 0.28, 1.1, 1.1, 0.7);                                             // 앞가슴 돌기
+  // 덩어리: 단위 구를 늘려 쓴다. blob(위치, 반지름 xyz, 회전 xyz)
+  const blob = (x, y, z, rx, ry, rz, ax = 0, ay = 0, az = 0, seg = 10) =>
+    put(new THREE.SphereGeometry(1, seg, Math.max(5, Math.round(seg * 0.7))), mx(x, y, z, ax, ay, az, rx, ry, rz));
+  // 점 목록을 따라 굵기가 줄어드는 마디 이음(목·뿔·꼬리·갈기)
+  const chain = (path, r0, r1, seg = 8) => {
+    for (let i = 0; i < path.length - 1; i++) {
+      const f0 = i / (path.length - 1), f1 = (i + 1) / (path.length - 1);
+      put(taper(path[i], path[i + 1], r0 + (r1 - r0) * f0, r0 + (r1 - r0) * f1, seg));
+    }
+  };
+  // 몸통: 길쭉한 몸 · 둥근 가슴 · 어깨 · 접힌 뒷다리 허벅지가 서로 겹쳐 이어진다
+  blob(0, 0.26, -0.1, 0.15, 0.17, 0.3, -0.15);
+  blob(0, 0.33, 0.13, 0.15, 0.18, 0.15);
   for (const sx of [-1, 1]) {
-    sp(0.17, sx * 0.115, 0.2, -0.14, 0.75, 1.05, 1.25);                                // 허벅지
-    sp(0.1, sx * 0.11, 0.3, 0.2, 0.8, 1.15, 1.0);                                      // 어깨
+    blob(sx * 0.13, 0.2, -0.2, 0.11, 0.15, 0.19);
+    blob(sx * 0.12, 0.3, 0.12, 0.09, 0.14, 0.11);
+    chain([[sx * 0.11, 0.27, 0.14], [sx * 0.1, 0.1, 0.23]], 0.062, 0.046);                   // 곧게 뻗은 앞다리
+    blob(sx * 0.1, 0.085, 0.265, 0.062, 0.034, 0.085);                                      // 발등
+    for (const dx of [-0.032, 0, 0.032]) blob(sx * 0.1 + dx, 0.08, 0.335, 0.02, 0.018, 0.026, 0, 0, 0, 6);   // 발가락
   }
+  // 목: 가슴에서 머리까지 굵기가 줄며 앞으로 휜다
+  chain([[0, 0.34, 0.12], [0, 0.5, 0.17], [0, 0.62, 0.22]], 0.12, 0.12);
+  // 머리: 해치는 머리가 크다. 목 위 한 점을 기준으로 머리 덩어리 전체를 1.3 배 키운다는 뜻
+  const hs = 1.3, hp = (x, y, z) => [x * hs, 0.6 + (y - 0.6) * hs, 0.2 + (z - 0.2) * hs];
+  const hb = (x, y, z, rx, ry, rz, ax = 0, ay = 0, az = 0, seg = 10) => blob(...hp(x, y, z), rx * hs, ry * hs, rz * hs, ax, ay, az, seg);
+  const hput = (g, x, y, z, ax = 0, ay = 0, az = 0) => put(g, mx(...hp(x, y, z), ax, ay, az, hs));
+  // 두개골 · 이마 · 볼 · 주둥이 · 콧방울 · 윗입술 · 아래턱
+  hb(0, 0.69, 0.25, 0.125, 0.115, 0.14, -0.1);
+  hb(0, 0.765, 0.29, 0.1, 0.06, 0.08);
+  hb(0, 0.635, 0.41, 0.08, 0.065, 0.1, 0.1);
+  hb(0, 0.65, 0.5, 0.058, 0.045, 0.042);
+  hb(0, 0.585, 0.425, 0.07, 0.02, 0.1);
+  hb(0, 0.52, 0.385, 0.066, 0.04, 0.085, 0.1);
+  hb(0, 0.5, 0.445, 0.04, 0.04, 0.04);
   for (const sx of [-1, 1]) {
-    sp(0.05, sx * 0.105, 0.645, 0.3, 0.8, 1, 1.1);                                     // 눈
-    put(new THREE.CapsuleGeometry(0.022, 0.1, 3, 6), mx(sx * 0.1, 0.7, 0.3, Math.PI / 2 + 0.25, 0, sx * 0.3));   // 눈썹
-    sp(0.1, sx * 0.085, 0.55, 0.27, 0.8, 1, 1.1);                                      // 볼
-    sp(0.075, sx * 0.07, 0.505, 0.43, 0.9, 0.95, 1.2);                                 // 주둥이 옆 살
-    sp(0.017, sx * 0.07, 0.535, 0.505);                                             // 콧구멍
-    put(new THREE.ConeGeometry(0.045, 0.12, 5), mx(sx * 0.1, 0.78, 0.1, -0.3, 0, sx * 0.25));   // 귀
-    put(new THREE.CapsuleGeometry(0.052, 0.17, 3, 8), mx(sx * 0.1, 0.17, 0.32));        // 앞다리
-    put(bevelGeo(0.14, 0.07, 0.2, 0.028), mx(sx * 0.1, 0.035, 0.36));                   // 앞발 받침(모서리를 깎은 돌)
+    hb(sx * 0.1, 0.63, 0.32, 0.06, 0.07, 0.085);                                            // 볼
+    hb(sx * 0.085, 0.7, 0.345, 0.05, 0.04, 0.05);                                           // 눈두덩
+    hb(sx * 0.088, 0.7, 0.358, 0.03, 0.03, 0.03, 0, 0, 0, 8);                               // 눈알
+    hput(new THREE.TorusGeometry(0.036, 0.011, 5, 10), sx * 0.086, 0.7, 0.356, 0, sx * 0.9, 0);   // 눈꺼풀 띠
+    hb(sx * 0.07, 0.737, 0.34, 0.036, 0.016, 0.07, 0, sx * 0.25, sx * 0.25);                // 눈썹 뼈
+    hput(new THREE.TorusGeometry(0.015, 0.006, 4, 8), sx * 0.03, 0.655, 0.538, 0.3, 0, 0);  // 콧구멍 테두리
+    hb(sx * 0.115, 0.77, 0.17, 0.03, 0.06, 0.035, 0.2, 0, sx * 0.5);                        // 귀
+    hput(new THREE.ConeGeometry(0.012, 0.045, 6), sx * 0.06, 0.55, 0.45, Math.PI);          // 송곳니
+    const hornPath = [[sx * 0.05, 0.78, 0.24], [sx * 0.075, 0.87, 0.21], [sx * 0.1, 0.93, 0.15], [sx * 0.115, 0.95, 0.07]].map((q) => hp(...q));
+    chain(hornPath, 0.035 * hs, 0.012 * hs, 6);                                             // 뿔(한 쌍, 뒤로 휨)
   }
-  // 뿔: 이마에서 앞위로 휘어 오르는 마디 세 개
-  const horn = [[0, 0.72, 0.2], [0, 0.82, 0.22], [0, 0.9, 0.27], [0, 0.95, 0.35]];
-  for (let i = 0; i < 3; i++) put(taper(horn[i], horn[i + 1], 0.04 - i * 0.012, 0.028 - i * 0.012));
-  put(new THREE.ConeGeometry(0.06, 0.2, 5), mx(0, 0.22, -0.4, -1.1, 0, 0));          // 꼬리
+  for (const dx of [-0.055, -0.022, 0.022, 0.055]) hput(new THREE.ConeGeometry(0.009, 0.032, 6), dx, 0.565, 0.505 - Math.abs(dx) * 0.5, Math.PI);   // 앞니
+  // 갈기: 목 뒤~등 선을 따라 끝이 뒤로 말리는 돌기가 이어진다
+  const spine = [[0.1, 0.82], [0.07, 0.66], [0.05, 0.52], [-0.02, 0.45], [-0.12, 0.44], [-0.24, 0.41], [-0.32, 0.35]];
+  for (let i = 0; i < spine.length - 1; i++) {
+    const [az, ay] = spine[i], [bz, by] = spine[i + 1];
+    const tl = Math.hypot(bz - az, by - ay), tz = (bz - az) / tl, ty = (by - ay) / tl, nz = -ty, ny = tz;
+    const cz = (az + bz) / 2, cy = (ay + by) / 2;
+    chain([[0, ay, az], [0, cy + ny * 0.09, cz + nz * 0.09], [0, cy + ny * 0.13 - ty * 0.04, cz + nz * 0.13 - tz * 0.04]], 0.04, 0.008, 6);
+  }
+  // 꼬리: 엉덩이 뒤에서 위로 말려 올라간다
+  chain([[0, 0.2, -0.3], [0, 0.22, -0.46], [0, 0.34, -0.52], [0, 0.48, -0.46]], 0.06, 0.03);
+  blob(0, 0.5, -0.44, 0.045, 0.05, 0.05);
   const lotus = new THREE.LatheGeometry(ptsOf([[0, -0.14], [0.25, -0.14], [0.29, -0.11], [0.31, -0.07], [0.29, -0.03], [0.23, 0.0], [0.22, 0.02], [0.25, 0.04], [0.26, 0.055], [0.0, 0.065]]), 16);
   put(lotus);
   const m = mergeGeometries(parts, false);
@@ -238,9 +234,16 @@ export function seosuDetailGeo() {
 export function seosuFarGeo() {
   const parts = [];
   const put = (g, m) => { g.applyMatrix4(m); parts.push(prep(g)); };
-  put(new THREE.BoxGeometry(0.28, 0.32, 0.5), mx(0, 0.18, -0.08));
-  put(new THREE.BoxGeometry(0.24, 0.5, 0.2), mx(0, 0.27, 0.2));
-  put(new THREE.BoxGeometry(0.24, 0.24, 0.26), mx(0, 0.6, 0.26));
+  // 상자 대신 낮은 분할 타원체: 몸통·가슴·머리·주둥이와 뿔 한 쌍. 30m 밖에서도 앉은 짐승 실루엣으로 읽히게 한다는 뜻
+  const blob = (x, y, z, rx, ry, rz, ax = 0) => put(new THREE.SphereGeometry(1, 7, 5), mx(x, y, z, ax, 0, 0, rx, ry, rz));
+  blob(0, 0.26, -0.1, 0.17, 0.18, 0.3, -0.15);
+  blob(0, 0.33, 0.13, 0.16, 0.2, 0.16);
+  blob(0, 0.7, 0.28, 0.17, 0.16, 0.18);
+  blob(0, 0.62, 0.45, 0.1, 0.09, 0.11);
+  for (const sx of [-1, 1]) {
+    put(new THREE.ConeGeometry(0.035, 0.26, 5), mx(sx * 0.09, 0.98, 0.17, -0.35, 0, -sx * 0.35));
+    blob(sx * 0.1, 0.12, 0.24, 0.06, 0.12, 0.06);
+  }
   put(new THREE.CylinderGeometry(0.26, 0.3, 0.12, 8), mx(0, -0.08, 0));
   const m = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());
