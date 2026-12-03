@@ -12,3 +12,7 @@ out/
 
 # 개인 문자열 검사용 목록은 올리지 않는다는 뜻
 tools/.private-patterns
+
+# 파이썬 캐시
+__pycache__/
+*.pyc
