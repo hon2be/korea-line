@@ -55,10 +55,10 @@ const FORBIDDEN = new Set(['.glb', '.gltf', '.obj', '.fbx', '.mp3', '.wav', '.og
 const BINARY = new Set([...IMAGES, ...FORBIDDEN]);
 // 이미지는 assets/textures 에서만 허용하고, 3D 모델·오디오는 어디에도 두지 않는다는 뜻
 const stray = [...walk('src'), ...walk('public')].filter((f) => IMAGES.has(extname(f).toLowerCase()) || FORBIDDEN.has(extname(f).toLowerCase()));
-const strayModels = [...walk('assets')].filter((f) => FORBIDDEN.has(extname(f).toLowerCase()));
+const strayModels = [...walk('assets')].filter((f) => FORBIDDEN.has(extname(f).toLowerCase()) && !(f.startsWith('assets/models/') && f.endsWith('.glb')));   // 블렌더 스크립트로 만든 glb 는 assets/models 에서만 허용한다는 뜻
 const strayImages = walk('assets').filter((f) => IMAGES.has(extname(f).toLowerCase()) && !f.startsWith('assets/textures/'));
 const bad = [...stray, ...strayModels, ...strayImages];
-add('C03', 'R02', bad.length ? 'FAIL' : 'PASS', bad.length ? `허용 밖 에셋 파일: ${bad.join(', ')}` : 'src·public 에 에셋 파일 없음, 이미지는 assets/textures 에만 있음');
+add('C03', 'R02', bad.length ? 'FAIL' : 'PASS', bad.length ? `허용 밖 에셋 파일: ${bad.join(', ')}` : 'src·public 에 에셋 파일 없음, 이미지는 assets/textures, 모델은 assets/models(glb)에만 있음');
 
 // ---------- 텍스처는 생성 스크립트와 짝이 있어야 한다 (R02) ----------
 const texFiles = walk('assets/textures').filter((f) => IMAGES.has(extname(f).toLowerCase()));
@@ -76,6 +76,40 @@ else {
     const problems = [orphan.length && `매니페스트에 없는 PNG ${orphan.length}개(${orphan[0]} …)`, noGen.length && `생성 스크립트·시드 없음: ${noGen.map((m) => m.id).join(', ')}`, huge.length && `2MB 초과: ${huge.join(', ')}`, total > 40 * 1024 * 1024 && `전체 ${(total / 1048576).toFixed(1)}MB (40MB 상한)`].filter(Boolean);
     add('C17', 'R02', problems.length ? 'FAIL' : 'PASS', problems.length ? problems.join(' / ') : `텍스처 ${texFiles.length}개 · 매니페스트 ${manifest.textures.length}건 · ${(total / 1048576).toFixed(1)}MB`);
   }
+}
+
+// ---------- 3D 모델은 블렌더 스크립트와 짝이 있어야 한다 (R02, R27) ----------
+const modelFiles = walk('assets/models').filter((f) => f.endsWith('.glb'));
+if (!modelFiles.length) add('C24', 'R27', 'PASS', 'assets/models 에 모델 아직 없음');
+else {
+  let mm = null;
+  try { mm = JSON.parse(read('assets/models/manifest.json')); } catch { /* 없거나 깨졌다는 뜻 */ }
+  if (!mm?.models) add('C24', 'R27', 'FAIL', 'assets/models/manifest.json 이 없거나 깨짐');
+  else {
+    const listedM = new Set(mm.models.flatMap((m) => (m.files || []).map((f) => `assets/models/${f}`)));
+    const orphanM = modelFiles.filter((f) => !listedM.has(f));
+    const badM = mm.models.filter((m) => !m.generator || !/^tools\/blender\/.+\.py$/.test(m.generator) || !existsSync(join(ROOT, m.generator)) || m.seed === undefined || !m.blender || !m.tris);
+    const hugeM = modelFiles.filter((f) => statSync(join(ROOT, f)).size > 2 * 1024 * 1024);
+    const totalM = modelFiles.reduce((t, f) => t + statSync(join(ROOT, f)).size, 0);
+    const pm = [orphanM.length && `매니페스트에 없는 glb ${orphanM.length}개(${orphanM[0]} …)`, badM.length && `생성 스크립트·시드·블렌더 버전·삼각형 수 빠짐: ${badM.map((m) => m.id).join(', ')}`, hugeM.length && `2MB 초과: ${hugeM.join(', ')}`, totalM > 20 * 1024 * 1024 && `전체 ${(totalM / 1048576).toFixed(1)}MB (20MB 상한)`].filter(Boolean);
+    add('C24', 'R27', pm.length ? 'FAIL' : 'PASS', pm.length ? pm.join(' / ') : `모델 ${modelFiles.length}개 · 매니페스트 ${mm.models.length}건 · ${(totalM / 1048576).toFixed(1)}MB`);
+  }
+}
+
+// ---------- 감사 보고서는 4관점 표가 있어야 한다 (R28) ----------
+const audits = (existsSync(join(ROOT, 'build-log/audit')) ? readdirSync(join(ROOT, 'build-log/audit')) : []).filter((f) => /^audit-(\d+)\.md$/.test(f) && Number(f.match(/\d+/)[0]) >= 4);
+if (!audits.length) add('C25', 'R28', 'WARN', '04번 이후 감사 보고서 아직 없음 (4관점 채점 표가 있는 감사가 나오면 실패로 승격)');
+else {
+  const latest = audits.sort().at(-1);
+  const body = read(`build-log/audit/${latest}`);
+  const sec = body.split('## 4관점 채점')[1]?.split(/\n## /)[0] ?? '';
+  const tbl = sec.split('\n').filter((l) => l.trim().startsWith('|'));
+  const header = tbl[0] ?? '';
+  const needCols = ['하', '우', '좌', '상'].filter((c) => !header.includes(c));
+  const rowsM = tbl.slice(2);
+  const emptyCell = rowsM.filter((r) => r.split('|').slice(1, -1).some((c) => !c.trim() || /^[-–—]+$/.test(c.trim())));
+  const probs = [!sec && '`## 4관점 채점` 항목이 없음', sec && needCols.length && `표 열 빠짐: ${needCols.join('·')}`, sec && !rowsM.length && '표에 오브젝트 행이 없음', emptyCell.length && `빈 칸이 있는 행 ${emptyCell.length}개`].filter(Boolean);
+  add('C25', 'R28', probs.length ? 'FAIL' : 'PASS', probs.length ? `${latest}: ${probs.join(' / ')}` : `${latest} 4관점 표 ${rowsM.length}행, 빈 칸 없음`);
 }
 
 // ---------- 로드뷰 캡쳐는 저장소에 올리지 않는다 (R05, R18) ----------
