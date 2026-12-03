@@ -49,9 +49,34 @@ rows.forEach((line, i) => {
 });
 
 // ---------- 이미지·모델·오디오 파일 금지 (R02) ----------
-const BINARY = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.glb', '.gltf', '.obj', '.fbx', '.mp3', '.wav', '.ogg', '.mp4', '.mov', '.hdr', '.exr', '.ktx2']);
-const binaries = [...walk('src'), ...walk('public')].filter((f) => BINARY.has(extname(f).toLowerCase()));
-add('C03', 'R02', binaries.length ? 'FAIL' : 'PASS', binaries.length ? `에셋 파일 발견: ${binaries.join(', ')}` : 'src·public 에 이미지·모델·오디오 파일 없음');
+const IMAGES = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.ktx2', '.hdr', '.exr']);
+const FORBIDDEN = new Set(['.glb', '.gltf', '.obj', '.fbx', '.mp3', '.wav', '.ogg', '.mp4', '.mov']);
+// 개인정보 스캔처럼 바이너리를 건너뛸 때 쓰는 합친 목록이라는 뜻
+const BINARY = new Set([...IMAGES, ...FORBIDDEN]);
+// 이미지는 assets/textures 에서만 허용하고, 3D 모델·오디오는 어디에도 두지 않는다는 뜻
+const stray = [...walk('src'), ...walk('public')].filter((f) => IMAGES.has(extname(f).toLowerCase()) || FORBIDDEN.has(extname(f).toLowerCase()));
+const strayModels = [...walk('assets')].filter((f) => FORBIDDEN.has(extname(f).toLowerCase()));
+const strayImages = walk('assets').filter((f) => IMAGES.has(extname(f).toLowerCase()) && !f.startsWith('assets/textures/'));
+const bad = [...stray, ...strayModels, ...strayImages];
+add('C03', 'R02', bad.length ? 'FAIL' : 'PASS', bad.length ? `허용 밖 에셋 파일: ${bad.join(', ')}` : 'src·public 에 에셋 파일 없음, 이미지는 assets/textures 에만 있음');
+
+// ---------- 텍스처는 생성 스크립트와 짝이 있어야 한다 (R02) ----------
+const texFiles = walk('assets/textures').filter((f) => IMAGES.has(extname(f).toLowerCase()));
+if (!texFiles.length) add('C17', 'R02', 'PASS', 'assets/textures 에 텍스처 아직 없음');
+else {
+  let manifest = null;
+  try { manifest = JSON.parse(read('assets/textures/manifest.json')); } catch { /* 없거나 깨졌다는 뜻 */ }
+  if (!manifest?.textures) add('C17', 'R02', 'FAIL', 'assets/textures/manifest.json 이 없거나 깨짐');
+  else {
+    const listed = new Set(manifest.textures.flatMap((m) => (m.files || []).map((f) => `assets/textures/${f}`)));
+    const orphan = texFiles.filter((f) => !listed.has(f));
+    const noGen = manifest.textures.filter((m) => !m.generator || !existsSync(join(ROOT, m.generator)) || m.seed === undefined);
+    const huge = texFiles.filter((f) => statSync(join(ROOT, f)).size > 2 * 1024 * 1024);
+    const total = texFiles.reduce((s, f) => s + statSync(join(ROOT, f)).size, 0);
+    const problems = [orphan.length && `매니페스트에 없는 PNG ${orphan.length}개(${orphan[0]} …)`, noGen.length && `생성 스크립트·시드 없음: ${noGen.map((m) => m.id).join(', ')}`, huge.length && `2MB 초과: ${huge.join(', ')}`, total > 40 * 1024 * 1024 && `전체 ${(total / 1048576).toFixed(1)}MB (40MB 상한)`].filter(Boolean);
+    add('C17', 'R02', problems.length ? 'FAIL' : 'PASS', problems.length ? problems.join(' / ') : `텍스처 ${texFiles.length}개 · 매니페스트 ${manifest.textures.length}건 · ${(total / 1048576).toFixed(1)}MB`);
+  }
+}
 
 // ---------- 로드뷰 캡쳐는 저장소에 올리지 않는다 (R05, R18) ----------
 const trackedRefs = git('ls-files', 'refs');
