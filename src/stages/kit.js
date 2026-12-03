@@ -380,18 +380,35 @@ function bakseokAlbedo(textures, uvn) {
 }
 
 /**
+ * 마당 박석 한 면의 색·거칠기·법선·AO 를 읽는다는 뜻. 줄눈과 돌 색은 128px/m 그림에서, 2m 안쪽에서는 돌 한 장 그림(853px/m)의
+ * 가운데 알갱이를 거울로 이어 한 번 더 겹친다(근경 디테일). q 는 마당 uv(8m 한 장), 미터 좌표는 q×8 이라는 뜻
+ */
+function yardSurface(textures, q, normalScale) {
+  const Y = textures.assets.bakseok, T = textures.assets.bakseokSlab;
+  const read = yardReader(textures, q);
+  const near = float(1).sub(smoothstep(14, 40, length(positionWorld.sub(cameraPosition))));
+  const mir = (x) => float(1).sub(x.mul(0.5).fract().mul(2).sub(1).abs());   // 2m 주기로 오가는 거울 반복이라는 뜻
+  const qm = q.mul(8);
+  const uvc = vec2(mir(qm.x), mir(qm.y)).mul(0.8).add(0.1);
+  const grain = texture(T.albedo, uvc).rgb.sub(texture(T.albedo, uvc).level(float(6)).rgb);   // 큰 얼룩을 뺀 잔 알갱이만
+  const nb = read(Y.normal).rgb.mul(2).sub(1), nd = texture(T.normal, uvc).rgb.mul(2).sub(1);
+  const enc = vec3(nb.xy.add(nd.xy.mul(near.mul(0.7))), nb.z).normalize().mul(0.5).add(0.5);
+  return {
+    color: bakseokAlbedo(textures, q).add(grain.mul(near).mul(0.8)),
+    rough: read(Y.roughness).g,
+    normal: normalMap(enc, vec2(normalScale)),
+    ao: read(Y.ao).r,
+  };
+}
+
+/**
  * 조정 마당 박석(텍스처판). 지오메트리 uv 가 월드 (x/8, -z/8) 라는 약속으로 만든 평면에 쓴다는 뜻.
- * 줄눈과 돌 색이 그림에 구워져 있고, 법선·거칠기·접촉 어둠도 같은 uv 로 읽는다
+ * 근경 돌 상자(pave)를 걷어낸 뒤로 18~36m 근경까지 이 평면 하나가 맡는다
  */
 export function bakseokYardMaterial(textures, { normalScale = 1 } = {}) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
-  const Y = textures.assets.bakseok;
-  const q = meshUV();
-  const read = yardReader(textures, q);
-  m.colorNode = bakseokAlbedo(textures, q);
-  m.roughnessNode = read(Y.roughness).g;
-  m.normalNode = normalMap(read(Y.normal), vec2(normalScale));
-  m.aoNode = read(Y.ao).r;
+  const f = yardSurface(textures, meshUV(), normalScale);
+  m.colorNode = f.color; m.roughnessNode = f.rough; m.normalNode = f.normal; m.aoNode = f.ao;
   m.userData.uvMode = 'own';
   return m;
 }
@@ -402,13 +419,8 @@ export function bakseokYardMaterial(textures, { normalScale = 1 } = {}) {
  */
 export function bakseokBlockMaterial(textures, { tint = [1, 1, 1], normalScale = 1 } = {}) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
-  const Y = textures.assets.bakseok;
-  const q = meshUV();
-  const read = yardReader(textures, q);
-  m.colorNode = bakseokAlbedo(textures, q).mul(vec3(...tint));
-  m.roughnessNode = read(Y.roughness).g;
-  m.normalNode = normalMap(read(Y.normal), vec2(normalScale));
-  m.aoNode = read(Y.ao).r;
+  const f = yardSurface(textures, meshUV(), normalScale);
+  m.colorNode = f.color.mul(vec3(...tint)); m.roughnessNode = f.rough; m.normalNode = f.normal; m.aoNode = f.ao;
   m.userData.uvMode = 'metric';
   m.userData.uvScale = 1 / 8;
   return m;

@@ -6,7 +6,7 @@ import { buildScenery } from './scenery.js';
 import { outerGround } from './scenery-ground.js';
 import {
   stoneMaterial, paint, tileMaterial, dancheongBand, mesh, GRANITE,
-  woodColumn, woodColumnTextured, bakseokYardMaterial, bakseokBlockMaterial, bakseokSlabMaterial, graniteTextured, plasterWallTextured, woodBeam, plasterWall, yangseong, marbleStone, vcolWeathered, dancheongGongpo, dancheongBoard,
+  woodColumn, woodColumnTextured, bakseokYardMaterial, bakseokBlockMaterial, graniteTextured, plasterWallTextured, woodBeam, plasterWall, yangseong, marbleStone, vcolWeathered, dancheongGongpo, dancheongBoard,
 } from './kit.js';
 import {
   Batch, instanced, buildHall, xf, tintPaint, plaqueMaterial,
@@ -70,24 +70,7 @@ export function build({ textures }) {
   yard.position.set(0, 0, 55);
   root.add(yard);
 
-  // 박석: 월대 앞 가까운 구간은 돌 한 장씩 (두께 0.12, 살짝 기울고 높이가 제각각). 멀어지면 위의 평면만 남는다는 뜻
-  const pave = [], paveC = [];
-  const hues = [1.0, 0.9, 1.08, 0.86, 0.96];   // 돌마다 밝기만 다르고 색조는 마당 그림과 같다는 뜻
-  for (let z = 35.2; z < 66; ) {
-    const rowH = rng.range(0.85, 1.35);
-    for (let x = -14 - rng.range(0, 1.2); x < 14; ) {
-      const w = rng.range(0.9, 1.9), cx = x + w / 2;
-      x += w;
-      if (Math.abs(cx) < 3.5 + w / 2) continue;                   // 어도 자리는 비운다
-      // 가장자리(옆 10.5m 밖, 끝 61m 밖)는 돌을 듬성듬성 빼서 마당 바닥과 칼로 자른 듯 갈리지 않게 한다는 뜻
-      const hz = Math.abs(Math.sin(cx * 12.9898 + z * 78.233) * 43758.5453) % 1;
-      if (hz < Math.max((Math.abs(cx) - 10.5) / 4, (z - 61) / 5)) continue;
-      pave.push(xf(cx, -0.05 + rng.range(-0.008, 0.008), z + rowH / 2, rng.range(-0.007, 0.007), 0, rng.range(-0.007, 0.007), w - 0.05, 1, rowH - 0.05));
-      { const v = rng.pick(hues); paveC.push(new THREE.Color(v, v * 0.99, v * 0.97)); }
-    }
-    z += rowH;
-  }
-  lodChunks(root, [{ geo: bevelGeo(1, 0.12, 1, 0.02, { keepUV: true }), dist: 0 }, { geo: null, dist: 36 }], bakseokSlabMaterial(textures), pave, { chunk: 8, colors: paveC });
+  // 근경 박석 돌 상자(pave)는 걷어냈다는 뜻: 마당 평면 하나가 근경까지 불규칙 판석 그림으로 맡는다 (줄눈 모양이 36m 에서 끊기지 않게)
 
   // ---------- 월대: 2단. 지대석 · 면석 · 갑석을 겹쳐 쌓는다는 뜻 ----------
   // 크기는 궁궐지 척수(1척 0.311m)를 미터로 옮긴 값. 동서 폭은 건물 30.5m 에 양옆 4.9m 와 4.8m 씩이라는 뜻

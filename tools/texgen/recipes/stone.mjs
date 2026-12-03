@@ -91,7 +91,7 @@ function buildBakseok({ width: w, height: h, seed }) {
       const gap = 0.012 + 0.024 * Math.pow(n01(fbm(u, v, 12, 12, seed + 23, 3)), 1.6);                 // 줄눈 폭 1~2.5cm, 군데군데 넓다
       const half = gap / 2;
       const joint = 1 - smoothstep(half - 0.002, half + 0.004, edgeM);
-      const roll = smoothstep(half, half + 0.04, edgeM);                                 // 돌 가장자리가 닳아 둥글게 내려가는 폭
+      const roll = smoothstep(half, half + 0.09, edgeM);                                 // 돌 가장자리가 닳아 둥글게 내려가는 폭 (pave 상자를 걷어낸 대신 가장자리를 넓고 깊게 둥글려 돌 단차 느낌을 낸다는 뜻)
       const c1 = hashf(vo.ix, vo.iy, seed + 11), c2 = hashf(vo.ix, vo.iy, seed + 12), c3 = hashf(vo.ix, vo.iy, seed + 13);
       const tone = 0.94 + 0.12 * c1;   // 돌마다 밝기 차를 줄인다는 뜻 (8m 한 장이 반복돼 보이는 걸 줄이려고. 얼룩은 재질이 월드 노이즈로 얹는다)
       const warm = c2;
@@ -106,17 +106,17 @@ function buildBakseok({ width: w, height: h, seed }) {
       col = mixRGB(col, MOSS, moss2);
       col = mixRGB(col, jointCol, joint * 0.78);
       r[i] = col[0]; g[i] = col[1]; b[i] = col[2];
-      // 높이: 돌마다 높이차 ±4mm, 한쪽으로 살짝 기운 면, 가장자리 롤오프 10mm, 줄눈 바닥은 깊이 12mm
+      // 높이: 돌마다 높이차 ±4mm, 한쪽으로 살짝 기운 면, 가장자리 롤오프 10mm, 줄눈 바닥은 깊이 6mm (감사 03: 2m 에서 금처럼 깊게 파여 보여 12mm→6mm, 범프 2.2→1.5배)
       const tilt = (vo.rx * (c2 - 0.5) + vo.ry * (c3 - 0.5)) * 0.006;
-      const slab = (c3 - 0.5) * 0.008 + tilt + gr.height - (1 - roll) * (1 - roll) * 0.010;
-      hf[i] = mix(slab, -0.012, joint);
+      const slab = (c3 - 0.5) * 0.012 + tilt + gr.height - (1 - roll) * (1 - roll) * 0.016;
+      hf[i] = mix(slab, -0.006, joint);
       ro[i] = clamp(mix(0.84 - gr.fleck * 0.08 + gr.bump * 0.06 - gr.macro * 0.05 + gr.dark * 0.05 - (1 - roll) * 0.1, 1.0, joint) + gr.lich * 0.07);
       ao[i] = clamp(mix(0.45 + 0.55 * smoothstep(0, 0.09, edgeM), 0.18, joint));
     }
   }
   const cav = cavityAO(hf, w, h, 5, 90);
   for (let i = 0; i < ao.length; i++) ao[i] = clamp(ao[i] * (0.5 + 0.5 * cav[i]));
-  return pack({ w, h, r, g, b, height: hf, ppm, bump: 2.2, rough: ro, ao });
+  return pack({ w, h, r, g, b, height: hf, ppm, bump: 1.5, rough: ro, ao });
 }
 
 /**
