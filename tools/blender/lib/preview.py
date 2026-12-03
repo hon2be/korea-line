@@ -11,7 +11,7 @@ def _look(cam, target, eye):
     cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
 
 
-def render_views(obs, out_path, views=None, size=640, focus=None, dist=2.2, lens=70, cavity=True):
+def render_views(obs, out_path, views=None, size=640, focus=None, dist=2.2, lens=70, cavity=True, vcol=False):
     """obs 를 네 방향에서 찍어 out_path 한 장(2x2)으로 저장한다.
     views: [(이름, 방위각도, 올려다봄 각도)] 정면은 -Y 쪽"""
     views = views or [('front', 0, 8), ('right', 90, 8), ('3q-back', 215, 20), ('top', 20, 62)]
@@ -23,7 +23,7 @@ def render_views(obs, out_path, views=None, size=640, focus=None, dist=2.2, lens
     sc.world.color = (0.55, 0.62, 0.72)
     sh = sc.display.shading
     sh.light = 'STUDIO'
-    sh.color_type = 'SINGLE'
+    sh.color_type = 'VERTEX' if vcol else 'SINGLE'   # vcol 이면 칠한 정점색을 그대로 본다는 뜻
     sh.single_color = (0.78, 0.72, 0.66)
     sh.show_cavity = cavity
     sh.cavity_type = 'BOTH'

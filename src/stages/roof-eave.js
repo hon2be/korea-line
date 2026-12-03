@@ -2,6 +2,8 @@
 // 서까래는 곡면 아래로 일정한 깊이를 두고 따라가고, 끝에 단청 마구리 원판이 붙는다
 import * as THREE from 'three/webgpu';
 import { Mesh3, rrect, sweep, rgb, hash2, setBasis, chunkedLod } from './roof-util.js';
+import { maguriModelLods } from '../library/architecture/eave-maguri.js';
+import { saraeHeadLods } from '../library/architecture/sarae-head.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -137,14 +139,19 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
   const group = new THREE.Group();
   group.name = 'eave';
   const raf = [], rafRed = [], buy = [];
+  const rafEnd = [], buyEnd = [];   // 블렌더 마구리 판은 서까래 몸통과 따로(길이 배율 1) 끝에 세운다는 뜻
   const addRafter = (a, b, hRaf, key) => {
     const arr = new Float32Array(16);
-    const { dir } = beamMat(arr, 0, a, b, 0.0, 1, 1);
+    const { dir, x: bx, y: by } = beamMat(arr, 0, a, b, 0.0, 1, 1);
     const h = hash2(key, 3, seed);
     // 서까래 색: 녹색 바탕에 밝기만 조금씩 달라지고 가끔 붉게 칠한 것이 섞인다는 뜻 (인스턴스 색 곱)
     const f = 0.85 + 0.3 * hRaf;
     const red = h > 0.86;
-    (red ? rafRed : raf).push({ mat: arr, col: red ? [f, f, f] : [f, f * (h > 0.43 ? 1.12 : 0.95), f], x: _m.x, y: _m.y, z: _m.z });
+    const rcol = red ? [f, f, f] : [f, f * (h > 0.43 ? 1.12 : 0.95), f];
+    (red ? rafRed : raf).push({ mat: arr, col: rcol, x: _m.x, y: _m.y, z: _m.z });
+    const end = new Float32Array(16);
+    setBasis(end, 0, bx, by, dir, b, 1, 1, 1);
+    rafEnd.push({ mat: end, col: rcol, x: b.x, y: b.y, z: b.z });
     return { dir };
   };
   const addBuyeon = (a, b, key) => {
@@ -155,9 +162,12 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
     // 부연은 서까래의 바깥 1.2m 만큼에서 시작한다는 뜻
     const start = p1.clone().addScaledVector(dir, -(1.2 + TIP_IN));
     const arr = new Float32Array(16);
-    beamMat(arr, 0, start, p1, 0, 1, 1);
+    const { dir: bd, x: bxx, y: byy } = beamMat(arr, 0, start, p1, 0, 1, 1);
     const k = 0.85 + 0.3 * hash2(key, 5, seed);
     buy.push({ mat: arr, col: [k, k, k], x: p1.x, y: p1.y, z: p1.z });
+    const end = new Float32Array(16);
+    setBasis(end, 0, bxx, byy, bd, p1, 1, 1, 1);
+    buyEnd.push({ mat: end, col: [k, k, k], x: p1.x, y: p1.y, z: p1.z });
   };
 
   // 평행 서까래: 앞뒤 면(x 방향 줄)과 옆 면(z 방향 줄)
@@ -203,12 +213,24 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
   const lv = (near, far) => [{ geo: near, dist: 0 }, { geo: far, dist: 40 }];
   const rafFull = (simple, red = false) => merged([[rafterGeo(simple, red), 0], [maguriGeo(simple), 0.5]]);
   const buyFull = (simple) => merged([[buyeonGeo(simple), 0], [buyeonTipGeo(), 0.5]]);
-  group.add(chunkedLod(raf, lv(rafFull(false), rafFull(true)), M.vcol, { chunk: 40 }));
-  if (rafRed.length) group.add(chunkedLod(rafRed, lv(rafFull(false, true), rafFull(true, true)), M.vcol, { chunk: 40 }));
-  group.add(chunkedLod(buy, lv(buyFull(false), buyFull(true)), M.vcol, { chunk: 40 }));
+  // 블렌더 마구리 모델이 읽혔으면 몸통은 끝판 없이 그리고, 끝판(연화문 · 머리초)은 따로 8m 안 상세 · 40m 안 중간 · 그 밖 단순 판으로 그린다는 뜻. 안 읽혔으면(?maguri=old 포함) 옛 방식 그대로
+  const bm = maguriModelLods(M.textures);
+  if (bm) {
+    const bodyOnly = (simple, red = false) => rafterGeo(simple, red);
+    group.add(chunkedLod(raf, lv(bodyOnly(false), bodyOnly(true)), M.vcol, { chunk: 40 }));
+    if (rafRed.length) group.add(chunkedLod(rafRed, lv(bodyOnly(false, true), bodyOnly(true, true)), M.vcol, { chunk: 40 }));
+    group.add(chunkedLod(buy, lv(buyeonGeo(false), buyeonGeo(true)), M.vcol, { chunk: 40 }));
+    group.add(chunkedLod(rafEnd, [...bm.raf, { geo: maguriGeo(true), dist: bm.simpleDist }], M.vcol, { chunk: bm.chunk }));
+    group.add(chunkedLod(buyEnd, [...bm.buy, { geo: buyeonTipGeo(), dist: bm.simpleDist }], M.vcol, { chunk: bm.chunk }));
+  } else {
+    group.add(chunkedLod(raf, lv(rafFull(false), rafFull(true)), M.vcol, { chunk: 40 }));
+    if (rafRed.length) group.add(chunkedLod(rafRed, lv(rafFull(false, true), rafFull(true, true)), M.vcol, { chunk: 40 }));
+    group.add(chunkedLod(buy, lv(buyFull(false), buyFull(true)), M.vcol, { chunk: 40 }));
+  }
 
   // 추녀(모서리 대각 큰 보)와 그 위 사래, 처마선을 따라 도는 평고대
   const wood = new Mesh3(), dark = new Mesh3();
+  const sarae = saraeHeadLods(M.textures), saraeHeads = [];
   const crease = (t, dy) => { // 처마 모서리에서 t 만큼 안쪽 대각선 위 점. t 가 음수면 모서리 밖으로 나간 꼬리
     return (sx, sz) => {
       const p = S.P(sx * (S.ex - t), sz * (S.ez - t), 'h', V(), dy);
@@ -241,11 +263,17 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
         const ring = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([px, py]) => [0, 1].map((k) => { const z = k ? z1 : z0; return dark.v(tip.x + X.x * px + Y.x * py + dir.x * z, tip.y + X.y * px + Y.y * py + dir.y * z, tip.z + X.z * px + Y.z * py + dir.z * z, c); }));
         for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; dark.tri(ring[i][0], ring[j][0], ring[i][1]); dark.tri(ring[j][0], ring[j][1], ring[i][1]); }
       };
-      cube(0.115, 0.095, -0.2, 0.0, rgb(0x7a2a1e));
-      plate(0.115, 0.095, 0.0, rgb(0x4d1a12));
-      plate(0.1, 0.08, 0.006, rgb(0x2f7d68));
-      plate(0.07, 0.055, 0.012, rgb(0xb9d8c6));
-      plate(0.038, 0.03, 0.018, rgb(0xa8402a));
+      if (sarae) {   // 블렌더 사래 머리가 읽혔으면 판 쌓기 대신 그것을 세운다는 뜻
+        const arr = new Float32Array(16);
+        setBasis(arr, 0, X, Y, dir, tip, 1, 1, 1);
+        saraeHeads.push({ mat: arr, col: [1, 1, 1], x: tip.x, y: tip.y, z: tip.z });
+      } else {
+        cube(0.115, 0.095, -0.2, 0.0, rgb(0x7a2a1e));
+        plate(0.115, 0.095, 0.0, rgb(0x4d1a12));
+        plate(0.1, 0.08, 0.006, rgb(0x2f7d68));
+        plate(0.07, 0.055, 0.012, rgb(0xb9d8c6));
+        plate(0.038, 0.03, 0.018, rgb(0xa8402a));
+      }
     }
   }
   // 평고대: 처마 끝 기와 밑을 받치는 긴 널
@@ -262,6 +290,7 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
     sweep(dark, rimPts(true, s), rrect(0, -0.07, 0.1, 0.14, 0.02, 2), [0.11, 0.028, 0.018], { caps: true });
     sweep(dark, rimPts(false, s), rrect(0, -0.07, 0.1, 0.14, 0.02, 2), [0.11, 0.028, 0.018], { caps: true });
   }
+  if (sarae && saraeHeads.length) group.add(chunkedLod(saraeHeads, sarae, M.vcol, { chunk: 12 }));
   const add = (mesh, mat) => {
     const g = mesh.toGeometry();
     if (!g) return;

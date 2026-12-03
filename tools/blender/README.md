@@ -18,6 +18,16 @@ blender -b --python tools/blender/seosu.py -- --seed 7 --preview refs/probe/ab-b
 `--` 뒤가 스크립트 인자다: `--seed N`(기본 7), `--out 폴더`(기본 assets/models), `--preview 파일.png`, `--voxel 0.0055`(합집합 리메시 칸 크기, m), `--no-manifest`.
 같은 시드 · 같은 블렌더 버전이면 같은 모양이 나온다(난수는 전부 시드 numpy). 블렌더 버전이 바뀌면 리메시·감량 결과가 조금 달라질 수 있어서 매니페스트에 버전을 적는다.
 
+## 지붕 장식 (용두·취두·잡상)
+
+```sh
+blender -b --python tools/blender/dragon_ornaments.py -- --seed 11 --out assets/models   # 용두 + 취두 (약 40초)
+blender -b --python tools/blender/japsang.py -- --seed 21 --out assets/models            # 잡상 4종 (약 25초)
+# 확인용: --preview refs/probe/xx.png --views "방위,올려다봄;..." (dragon_ornaments 는 --only yongdu|chidu, japsang 은 --kinds sonhaeng,jeopal)
+```
+
+공통 유틸은 `lib/dragon.py`(용 머리), `lib/pipeline.py`(좌표 변환·LOD 복제·합치기·마감·LOD별 내보내기), `lib/carve.py` 의 `scales`(비늘 요철).
+
 ## 내보내기 규약 (lib/export_glb.py)
 
 - 단위 미터, 블렌더 Z 위 · 정면 -Y → glTF 로 나가며 +Y 위 · 정면 +Z (three 기준). 원점은 부품 바닥 가운데.

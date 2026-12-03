@@ -42,6 +42,71 @@ export const PARTS = {
     requires: ['material/seosu-granite', 'model:seosu'],
     tris: { near: 8500, mid: 2200, far: 340 },
   },
+  'roof-ornament': {
+    category: 'structure', kind: 'model', name: '지붕 장식 (취두·용두·잡상, 블렌더 모델)',
+    path: 'structure/roof-ornament.js',
+    exports: ['ridgeOrnamentSets', 'japsangKind'],
+    load: () => import('./structure/roof-ornament.js'),
+    usedBy: [1],
+    // 모양은 tools/blender/dragon_ornaments.py(용두·취두) · japsang.py(잡상 네 종). 읽힌 종류만 쓰고 나머지는 옛 코드 모델로 돌아간다
+    params: { seed: 'int (블렌더 스크립트 인자)', japsangKind: [0, 1, 2, 3] },
+    lod: { near: { maxDist: 45 }, mid: { maxDist: 120 }, far: {} },
+    instancing: 'instanced',
+    requires: ['material/ornament-clay', 'model:yongdu', 'model:chidu', 'model:japsang-*'],
+    tris: { yongdu: { near: 5700, mid: 1720, far: 337 }, chidu: { near: 6700, mid: 2018, far: 400 }, japsang: { near: 2600, mid: 750, far: 180 } },
+  },
+  'roof-makse': {
+    category: 'architecture', kind: 'model', name: '막새 한 쌍 (수막새 연화문 · 암막새 당초문, 블렌더 모델)',
+    path: 'architecture/roof-makse.js',
+    exports: ['maksePairLods'],
+    load: () => import('./architecture/roof-makse.js'),
+    usedBy: [1],
+    // 모양은 tools/blender/makse.py 가 시드 7 로 만든 glb. 모델이 안 읽히면 null 을 돌려 옛 코드 모델로 돌아간다
+    params: { seed: 'int (블렌더 스크립트 인자)' },
+    lod: { near: { maxDist: 6 }, mid: { maxDist: 18 }, far: { maxDist: 45 } },
+    instancing: 'instanced',
+    requires: ['material/roof-clay(stages 쪽 roofClay)', 'model:makse'],
+    tris: { near: 3314, mid: 442, far: 145 },
+  },
+  'roof-ridgecap': {
+    category: 'architecture', kind: 'model', name: '마루 적새 마디 (착고·양성바름·덮개 기와, 블렌더 모델을 곡선에 휘어 이음)',
+    path: 'architecture/roof-ridgecap.js',
+    exports: ['ridgeCapChunks', 'ridgeCapModel'],
+    load: () => import('./architecture/roof-ridgecap.js'),
+    usedBy: [1],
+    // 한 마디(0.32m)는 tools/blender/ridgecap.py 가 만든 glb. 마루 곡선을 따라 휘어 이어 붙이고, 모델이 안 읽히면 null 을 돌려 옛 단면 스윕으로 돌아간다
+    params: { path: 'Vector3[]', sc: [0.7, 1.3], taper: 'fn', seed: 'int' },
+    lod: { near: { maxDist: 10 }, mid: { maxDist: 40 }, far: {} },
+    instancing: 'merged',
+    requires: ['model:ridgecap'],
+    tris: { module: 1176 },
+  },
+  'eave-maguri': {
+    category: 'architecture', kind: 'model', name: '서까래·부연 끝 마구리 (연화문 원판 · 머리초 네모판, 블렌더 모델)',
+    path: 'architecture/eave-maguri.js',
+    exports: ['maguriModelLods'],
+    load: () => import('./architecture/eave-maguri.js'),
+    usedBy: [1],
+    // 모양은 tools/blender/maguri.py 가 시드 7 로 만든 glb(색은 정점색에 칠함). 모델이 안 읽히면 null 을 돌려 옛 코드 판으로 돌아간다
+    params: { seed: 'int (블렌더 스크립트 인자)' },
+    lod: { near: { maxDist: 8 }, mid: { maxDist: 40 }, far: {} },
+    instancing: 'instanced',
+    requires: ['model:maguri'],
+    tris: { raf: { near: 468, mid: 152 }, buy: { near: 310, mid: 136 } },
+  },
+  'sarae-head': {
+    category: 'architecture', kind: 'model', name: '사래 머리 (테·띠·연화 원판 마구리, 블렌더 모델)',
+    path: 'architecture/sarae-head.js',
+    exports: ['saraeHeadLods'],
+    load: () => import('./architecture/sarae-head.js'),
+    usedBy: [1],
+    // 모양은 tools/blender/saraehead.py 가 시드 7 로 만든 glb(색은 정점색에 칠함). 모델이 안 읽히면 null 을 돌려 옛 코드 판 쌓기로 돌아간다
+    params: { seed: 'int (블렌더 스크립트 인자)' },
+    lod: { near: { maxDist: 14 }, mid: {}, far: {} },
+    instancing: 'instanced',
+    requires: ['model:saraehead'],
+    tris: { near: 984, mid: 176 },
+  },
 };
 
 // 재질은 부품이 직접 만들지 않고 requires 로 가리킨다. 파일은 material/ 에 있다
@@ -61,5 +126,13 @@ export const MATERIALS = {
     load: () => import('./material/seosu-granite.js'),
     usedBy: [1],
     requires: ['texture:noise', 'texture:bakseokSlab'],
+  },
+  'ornament-clay': {
+    category: 'material', kind: 'material', name: '지붕 장식 흙 재질 (정점색 기본색 × AO)',
+    path: 'material/ornament-clay.js',
+    exports: ['ornamentClay'],
+    load: () => import('./material/ornament-clay.js'),
+    usedBy: [1],
+    requires: [],
   },
 };

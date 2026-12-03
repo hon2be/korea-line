@@ -21,6 +21,228 @@
       "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(정점 AO 흑백)",
       "use": "근정전 월대 난간 엄지기둥 위 서수 96개 (InstancedMesh, 상세 30m 안 · 중간 · 단순 LOD)",
       "note": "재질은 비워 두고 three 에서 입힌다. Draco 안 씀. 조사 근거는 대략 형태(로드뷰에서 작게만 보임)이고 눈·입·송곳니·뿔·갈기 세부는 추정"
+    },
+    {
+      "id": "makse",
+      "files": [
+        "makse-detail.glb",
+        "makse-mid.glb",
+        "makse-far.glb"
+      ],
+      "generator": "tools/blender/makse.py",
+      "seed": 7,
+      "blender": "5.2.3 LTS",
+      "tris": {
+        "detail": 3314,
+        "mid": 442,
+        "far": 145
+      },
+      "units": "m",
+      "axes": "+Y 위 · 정면(바깥) +Z · 원점은 수막새 몸통 가운데 · 기와 면 위. 암막새는 +X 로 0.17m",
+      "uv": "상자 투영 미터 좌표(쓰지 않음, 재질이 정점색만 읽음)",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(정점 AO 흑백)",
+      "use": "처마 끝 막새 쌍 약 2700개 (InstancedMesh, 상세 6m 안 · 중간 18m 안 · 단순 45m 안 · 그 밖은 코드 단순형 20삼각형)",
+      "note": "수막새 연주문 20 · 연판 8 · 자방 연자 7, 암막새 당초 덩굴은 일반 규범 기반 추정(근정전 막새 문양은 미확인). 재질은 three 에서 입힘"
+    },
+    {
+      "id": "yongdu",
+      "files": [
+        "yongdu-detail.glb",
+        "yongdu-mid.glb",
+        "yongdu-far.glb"
+      ],
+      "generator": "tools/blender/dragon_ornaments.py",
+      "seed": 11,
+      "blender": "5.2.3 LTS",
+      "tris": {
+        "detail": 5700,
+        "mid": 1720,
+        "far": 337
+      },
+      "units": "m",
+      "axes": "+Y 위 · 정면(코끝) +Z · 원점은 머리 틀 목 쪽(마루 끝에 박히는 자리)",
+      "uv": "상자 투영 미터 좌표",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "추녀마루 끝 용두 (근정전 8 · 근정문 4 · 행각 등 합쳐 장면 24 안팎)",
+      "note": "재질은 three 쪽(library ornament-clay). 형태는 일반 규범과 로드뷰 실루엣 기반 추정 — 눈·이빨·수염·갈기·비늘 세부는 근거 없음"
+    },
+    {
+      "id": "chidu",
+      "files": [
+        "chidu-detail.glb",
+        "chidu-mid.glb",
+        "chidu-far.glb"
+      ],
+      "generator": "tools/blender/dragon_ornaments.py",
+      "seed": 16,
+      "blender": "5.2.3 LTS",
+      "tris": {
+        "detail": 6700,
+        "mid": 2018,
+        "far": 400
+      },
+      "units": "m",
+      "axes": "+Y 위 · 바깥 +X(머리는 -X, 즉 용마루 안쪽을 봄) · 원점은 몸통 바닥 가운데",
+      "uv": "상자 투영 미터 좌표",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "용마루 양끝 취두 (장면 8 안팎)",
+      "note": "재질은 three 쪽(library ornament-clay). 형태는 일반 규범과 로드뷰 실루엣 기반 추정 — 눈·이빨·수염·갈기·비늘 세부는 근거 없음"
+    },
+    {
+      "id": "japsang-daedang",
+      "files": [
+        "japsang-daedang-detail.glb",
+        "japsang-daedang-mid.glb",
+        "japsang-daedang-far.glb"
+      ],
+      "tris": {
+        "detail": 2600,
+        "mid": 750,
+        "far": 180
+      },
+      "generator": "tools/blender/japsang.py",
+      "seed": 21,
+      "blender": "5.2.3 LTS",
+      "units": "m",
+      "axes": "+Y 위 · 정면 +Z · 원점은 받침 바닥 가운데",
+      "uv": "상자 투영 미터 좌표",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "추녀마루 위 잡상 줄(근정전 상·하층 추녀마루 하나에 7, 장면 합계 96 안팎)",
+      "note": "종류와 순서는 어우야담 기록(대당사부·손행자·저팔계·사화상…). 얼굴·손에 든 물건·자세는 일반 규범과 추정, 크기는 높이 0.6m 로 자료(손행자 약 40cm, 나머지 28~32cm)보다 키웠다"
+    },
+    {
+      "id": "japsang-sonhaeng",
+      "files": [
+        "japsang-sonhaeng-detail.glb",
+        "japsang-sonhaeng-mid.glb",
+        "japsang-sonhaeng-far.glb"
+      ],
+      "tris": {
+        "detail": 2598,
+        "mid": 748,
+        "far": 180
+      },
+      "generator": "tools/blender/japsang.py",
+      "seed": 21,
+      "blender": "5.2.3 LTS",
+      "units": "m",
+      "axes": "+Y 위 · 정면 +Z · 원점은 받침 바닥 가운데",
+      "uv": "상자 투영 미터 좌표",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "추녀마루 위 잡상 줄(근정전 상·하층 추녀마루 하나에 7, 장면 합계 96 안팎)",
+      "note": "종류와 순서는 어우야담 기록(대당사부·손행자·저팔계·사화상…). 얼굴·손에 든 물건·자세는 일반 규범과 추정, 크기는 높이 0.6m 로 자료(손행자 약 40cm, 나머지 28~32cm)보다 키웠다"
+    },
+    {
+      "id": "japsang-jeopal",
+      "files": [
+        "japsang-jeopal-detail.glb",
+        "japsang-jeopal-mid.glb",
+        "japsang-jeopal-far.glb"
+      ],
+      "tris": {
+        "detail": 2600,
+        "mid": 750,
+        "far": 180
+      },
+      "generator": "tools/blender/japsang.py",
+      "seed": 21,
+      "blender": "5.2.3 LTS",
+      "units": "m",
+      "axes": "+Y 위 · 정면 +Z · 원점은 받침 바닥 가운데",
+      "uv": "상자 투영 미터 좌표",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "추녀마루 위 잡상 줄(근정전 상·하층 추녀마루 하나에 7, 장면 합계 96 안팎)",
+      "note": "종류와 순서는 어우야담 기록(대당사부·손행자·저팔계·사화상…). 얼굴·손에 든 물건·자세는 일반 규범과 추정, 크기는 높이 0.6m 로 자료(손행자 약 40cm, 나머지 28~32cm)보다 키웠다"
+    },
+    {
+      "id": "japsang-sahwa",
+      "files": [
+        "japsang-sahwa-detail.glb",
+        "japsang-sahwa-mid.glb",
+        "japsang-sahwa-far.glb"
+      ],
+      "tris": {
+        "detail": 2600,
+        "mid": 750,
+        "far": 180
+      },
+      "generator": "tools/blender/japsang.py",
+      "seed": 21,
+      "blender": "5.2.3 LTS",
+      "units": "m",
+      "axes": "+Y 위 · 정면 +Z · 원점은 받침 바닥 가운데",
+      "uv": "상자 투영 미터 좌표",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "추녀마루 위 잡상 줄(근정전 상·하층 추녀마루 하나에 7, 장면 합계 96 안팎)",
+      "note": "종류와 순서는 어우야담 기록(대당사부·손행자·저팔계·사화상…). 얼굴·손에 든 물건·자세는 일반 규범과 추정, 크기는 높이 0.6m 로 자료(손행자 약 40cm, 나머지 28~32cm)보다 키웠다"
+    },
+    {
+      "id": "ridgecap",
+      "files": [
+        "ridgecap-detail.glb"
+      ],
+      "generator": "tools/blender/ridgecap.py",
+      "seed": 7,
+      "blender": "5.2.3 LTS",
+      "tris": {
+        "detail": 1176
+      },
+      "units": "m",
+      "axes": "+Y 위 · 길이 +Z 0~0.32 (한 마디) · 원점은 단면 가운데 · 기와 면 위. 메시 둘: dark(착고 + 덮개 기와) · white(양성바름 세 단)",
+      "uv": "상자 투영 미터 좌표(쓰지 않음, 재질이 정점색만 읽음)",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "용마루·내림마루·추녀마루 적새를 마루 곡선을 따라 휘어 이은 것 (마루 8m 안 상세, 그 밖은 코드 스윕 단면). 한 마디를 JS 에서 경로에 맞춰 굽혀 이어 붙임",
+      "note": "단면 치수는 옛 코드(roof-ridge.js courses)와 같다. 양성바름 출렁임 · 이음 홈 깊이 · 덮개 기와 미구는 추정(근정전 실측 아님). 재질은 three 에서 입힘"
+    },
+    {
+      "id": "maguri",
+      "files": [
+        "maguri-detail.glb",
+        "maguri-mid.glb"
+      ],
+      "generator": "tools/blender/maguri.py",
+      "seed": 7,
+      "blender": "5.2.3 LTS",
+      "tris": {
+        "detail": 778,
+        "mid": 288
+      },
+      "tris_each": {
+        "detail": {
+          "raf": 468,
+          "buy": 310
+        },
+        "mid": {
+          "raf": 152,
+          "buy": 136
+        }
+      },
+      "units": "m",
+      "axes": "+Y 위 · 바깥 +Z · 원점은 판 뒷면 가운데. 메시 둘: raf(서까래 끝 원판 반지름 0.099) · buy(부연 끝 네모판 한 변 0.14)",
+      "uv": "상자 투영 미터 좌표(쓰지 않음, 재질이 정점색만 읽음)",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(칠한 색 × 정점 AO, 선형 RGB)",
+      "use": "처마 서까래·부연 끝 약 3000쌍 (서까래 줄과 따로 길이 배율 1 의 InstancedMesh, 상세 8m 안 · 중간 40m 안 · 그 밖은 코드 단순형)",
+      "note": "문양(연화 8엽 · 부연 마름모와 붉은 긋기)은 research/01-materials.md 의 사진 해석을 따른 추정이고 개별 서까래 문양 배열은 미확인. 색은 옛 코드 팔레트 그대로"
+    },
+    {
+      "id": "saraehead",
+      "files": [
+        "saraehead-detail.glb",
+        "saraehead-mid.glb"
+      ],
+      "generator": "tools/blender/saraehead.py",
+      "seed": 7,
+      "blender": "5.2.3 LTS",
+      "tris": {
+        "detail": 984,
+        "mid": 176
+      },
+      "units": "m",
+      "axes": "+Y 위 · 바깥 +Z · 원점은 앞면 테두리 가운데(z=0), 몸통은 뒤로 0.2m",
+      "uv": "상자 투영 미터 좌표(쓰지 않음, 재질이 정점색만 읽음)",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(칠한 색 × 정점 AO, 선형 RGB)",
+      "use": "추녀마루 아래 사래 머리 (장면 32개 안팎, 상세 12m 안 · 중간 40m 안 · 그 밖은 코드 판)",
+      "note": "붉은 테·청록 띠·연한 띠·연화 원판 구성은 research/01-materials.md 의 사진 해석 기반 추정이고 근정전 사래 머리 문양은 미확인. 용두가 위에 얹혀 대부분 가린다"
     }
   ]
 }

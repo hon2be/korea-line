@@ -4,6 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { Mesh3, rgb, hash2, vnoise2, setBasis, chunkedLod } from './roof-util.js';
 import { roofClay, roofTileTextured } from './roof-mat.js';
+import { maksePairLods } from '../library/architecture/roof-makse.js';
 
 export const PW = 0.34;      // 암키와 한 장 폭 (수키와 줄 간격)
 export const TL = 0.28;      // 한 줄이 비치는 길이
@@ -327,7 +328,11 @@ export function buildMakse(S, M, { seed = 1, tint = 0x7e8086, chunk = 40 } = {})
     }
   };
   for (const s of [1, -1]) { lay(true, s); lay(false, s); }
-  const g = chunkedLod(list, [{ geo: maksePairGeo(false), dist: 0 }, { geo: maksePairGeo(true), dist: 40 }], roofClay({ double: true }), { chunk, cast: false });
+  // 블렌더 모델(연화문·당초문 양각)이 읽혔으면 가까운 곳은 그것을 쓰고, 안 읽혔으면(?makse=old 포함) 옛 코드 모델이라는 뜻
+  const bl = maksePairLods(M.textures);
+  const g = bl
+    ? chunkedLod(list, [...bl.levels, { geo: maksePairGeo(true), dist: bl.simpleDist }], roofClay({ double: true }), { chunk: bl.chunk, cast: false })
+    : chunkedLod(list, [{ geo: maksePairGeo(false), dist: 0 }, { geo: maksePairGeo(true), dist: 40 }], roofClay({ double: true }), { chunk, cast: false });
   g.name = 'makse';
   g.userData.count = list.length * 2;
   return g;

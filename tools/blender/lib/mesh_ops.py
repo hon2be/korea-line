@@ -211,7 +211,7 @@ def box_uv(ob, scale=1.0, name='UVMap'):
     me.uv_layers.active = layer
 
 
-def vertex_ao(ob, rays=28, dist=0.14, seed=7, name='Color'):
+def vertex_ao(ob, rays=28, dist=0.14, seed=7, name='Color', tone=None, floor=0.0):
     """정점마다 주변이 얼마나 막혔는지(0 어둡다~1 밝다)를 광선으로 재서 정점색에 넣는다는 뜻(접합부 AO, R23)"""
     me = ob.data
     bm = bmesh.new()
@@ -237,10 +237,14 @@ def vertex_ao(ob, rays=28, dist=0.14, seed=7, name='Color'):
     bm.free()
     ao = np.clip(ao, 0.0, 1.0)
     ao = ao * ao * (3 - 2 * ao) * 0.7 + ao * 0.3
+    ao = floor + (1.0 - floor) * ao   # 가장 어두운 곳도 floor 아래로는 안 간다는 뜻(작은 부재가 새까맣게 뭉치지 않게)
     if name in me.color_attributes:
         me.color_attributes.remove(me.color_attributes[name])
     ca = me.color_attributes.new(name, 'FLOAT_COLOR', 'POINT')
     col = np.stack([ao, ao, ao, np.ones_like(ao)], 1)
+    if tone is not None:   # 정점마다 기본색(선형 RGB)을 곱해 구워 넣는다는 뜻. 재질이 정점색을 그대로 쓰는 경우
+        t = np.asarray(tone(verts(ob)), float)
+        col[:, :3] = col[:, :3] * t
     ca.data.foreach_set('color', col.ravel())
     me.color_attributes.active_color = ca
     return ao

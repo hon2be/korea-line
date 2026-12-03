@@ -2,6 +2,8 @@
 import * as THREE from 'three/webgpu';
 import { Mesh3, rrect, dome, sweep, rgb, hash2, clamp, smooth } from './roof-util.js';
 import { roofClay, roofPlaster } from './roof-mat.js';
+import { ridgeOrnamentSets, japsangKind, ORNAMENT_LOD } from '../library/structure/roof-ornament.js';
+import { ridgeCapModel, ridgeCapChunks, RIDGECAP_LOD } from '../library/architecture/roof-ridgecap.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -356,7 +358,7 @@ export function buildRidges(S, M, { top = true, jab = 7, seed = 1 } = {}) {
   const { hips } = ridgePaths(S, 0.3);
   const hipSc = top ? 0.72 : 0.78;
 
-  const chidu = [], yongdu = [], jabs = [[], [], []];
+  const chidu = [], yongdu = [], jabs = [[], [], []], jabsNew = [[], [], [], []];   // jabsNew 는 블렌더 잡상 네 종(대당사부·손행자·저팔계·사화상)이라는 뜻
   // geo 는 상세형, lo 는 멀리(70m 밖, 지붕 가운데 기준) 보는 단순형이라는 뜻
   const mk = (geo, list, mat, lo = null) => {
     if (!list.length) return;
@@ -381,20 +383,53 @@ export function buildRidges(S, M, { top = true, jab = 7, seed = 1 } = {}) {
     for (const h of hp) ridgeTube(d, w, lift(S, h.pts, 'h', -0.07), hipSc, hi, { taper: (t) => 1 - 0.1 * smooth(0.6, 1, t) });
     return { d, w };
   };
-  const lodRidge = new THREE.LOD();
-  for (const [hi, dist] of [[true, 0], [false, 45]]) {
-    const { d, w } = tubes(hi);
-    const g = new THREE.Group();
-    for (const [mesh, mat] of [[d, roofClay({ double: true, seams: true })], [w, roofPlaster()]]) {
-      const geo = mesh.toGeometry();
-      if (!geo) continue;
-      const me = new THREE.Mesh(geo, mat);
-      me.castShadow = false; me.receiveShadow = true;
-      g.add(me);
+  // 블렌더 적새 마디(착고·양성바름·덮개 기와)가 읽혔으면 마루를 5m 묶음으로 나눠 묶음마다 LOD 를 둔다는 뜻.
+  // 가까이(10m 안)는 블렌더 마디를 곡선에 휘어 이은 것, 그 밖은 옛 단면 스윕(촘촘 → 듬성)이 같은 구간을 그린다. 안 읽혔으면(?ridgecap=old 포함) 옛 방식 그대로
+  const capModel = ridgeCapModel(M.textures);
+  if (capModel) {
+    const { ridge: r0, hips: h0 } = ridgePaths(S, 0.45);
+    const paths = [];
+    if (top) paths.push({ pts: lift(S, r0, 'f', -0.1), sc: 1.25, taper: null });
+    for (const h of h0) paths.push({ pts: lift(S, h.pts, 'h', -0.07), sc: hipSc, taper: (t) => 1 - 0.1 * smooth(0.6, 1, t) });
+    const darkMat = roofClay({ double: true }), whiteMat = roofPlaster(), seamMat = roofClay({ double: true, seams: true });
+    const meshesOf = (list) => {
+      const g = new THREE.Group();
+      for (const [geo, mat] of list) { if (!geo) continue; const me = new THREE.Mesh(geo, mat); me.castShadow = false; me.receiveShadow = true; g.add(me); }
+      return g;
+    };
+    paths.forEach((pth, pi) => {
+      const rc = ridgeCapChunks(capModel, pth.pts, { sc: pth.sc, taper: pth.taper, seed: seed + pi });
+      for (const ch of rc.chunks) {
+        const lod = new THREE.LOD();
+        lod.position.copy(ch.center);
+        lod.addLevel(meshesOf([[ch.dark, darkMat], [ch.white, whiteMat]]), 0);
+        const tp = pth.taper ? (t) => pth.taper((ch.s0 + t * (ch.s1 - ch.s0)) / rc.len) : null;   // 묶음 안 길이비율을 마루 전체 길이비율로 되돌린다는 뜻
+        for (const [step, hi, dist] of [[0.45, true, RIDGECAP_LOD.mid], [0.9, false, RIDGECAP_LOD.far]]) {
+          const d = new Mesh3(), w = new Mesh3();
+          ridgeTube(d, w, rc.sample(ch.s0, ch.s1, step), pth.sc, hi, { taper: tp });
+          const gd = d.toGeometry(), gw = w.toGeometry();
+          gd?.translate(-ch.center.x, -ch.center.y, -ch.center.z); gw?.translate(-ch.center.x, -ch.center.y, -ch.center.z);
+          lod.addLevel(meshesOf([[gd, seamMat], [gw, whiteMat]]), dist, 0.1);
+        }
+        group.add(lod);
+      }
+    });
+  } else {
+    const lodRidge = new THREE.LOD();
+    for (const [hi, dist] of [[true, 0], [false, 45]]) {
+      const { d, w } = tubes(hi);
+      const g = new THREE.Group();
+      for (const [mesh, mat] of [[d, roofClay({ double: true, seams: true })], [w, roofPlaster()]]) {
+        const geo = mesh.toGeometry();
+        if (!geo) continue;
+        const me = new THREE.Mesh(geo, mat);
+        me.castShadow = false; me.receiveShadow = true;
+        g.add(me);
+      }
+      lodRidge.addLevel(g, dist, hi ? 0 : 0.1);
     }
-    lodRidge.addLevel(g, dist, hi ? 0 : 0.1);
+    group.add(lodRidge);
   }
-  group.add(lodRidge);
 
   // 용마루 양끝 취두, 추녀마루 끝 용두, 추녀마루 위 잡상 줄
   if (top) {
@@ -416,7 +451,9 @@ export function buildRidges(S, M, { top = true, jab = 7, seed = 1 } = {}) {
         const i = nHip + Math.round(t * (m - 1));
         const p = h.pts[i];
         const pos = S.P(p[0], p[1], 'h', V(), 0);
-        jabs[(k + (h.sx > 0 ? 1 : 0) + (h.sz > 0 ? 2 : 0)) % 3].push(new THREE.Matrix4().compose(V(pos.x, pos.y + 0.52 * hipSc / 0.72 * 0.95, pos.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(h.sx, h.sz), 0, 'YXZ')), V(1.0, 1.0, 1.0)));
+        const jm = new THREE.Matrix4().compose(V(pos.x, pos.y + 0.52 * hipSc / 0.72 * 0.95, pos.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(h.sx, h.sz), 0, 'YXZ')), V(1.0, 1.0, 1.0));
+        jabs[(k + (h.sx > 0 ? 1 : 0) + (h.sz > 0 ? 2 : 0)) % 3].push(jm);
+        jabsNew[japsangKind(jab - 1 - k)].push(jm);   // k=0 이 용마루 쪽이라 처마 끝에서 세면 jab-1-k 번째
       }
     }
   }
@@ -464,9 +501,26 @@ export function buildRidges(S, M, { top = true, jab = 7, seed = 1 } = {}) {
   };
   add(dark2, roofClay({ double: true, seams: true }));
   add(wood, M.woodBeam);
-  mk(chiduGeo(), chidu, roofClay(), chiduGeo(true));
-  mk(yongduGeo(), yongdu, roofClay(), yongduGeo(true));
-  jabs.forEach((list, kind) => mk(japsangGeo(kind), list, roofClay(), japsangGeo(kind, true)));
+  // 블렌더 모델이 읽혔으면 그걸로(LOD 셋), 아니면 옛 코드 모델로 돌아간다는 뜻
+  const orn = ridgeOrnamentSets(M?.textures?.models);
+  const mk3 = (set, list) => {
+    if (!list.length) return;
+    const one = (g) => {
+      const im = new THREE.InstancedMesh(g, orn.material, list.length);
+      list.forEach((mtx, i) => im.setMatrixAt(i, mtx));
+      im.instanceMatrix.needsUpdate = true; im.castShadow = false; im.receiveShadow = true; im.frustumCulled = false;
+      return im;
+    };
+    const l = new THREE.LOD();
+    l.addLevel(one(set.detail), 0);
+    l.addLevel(one(set.mid), ORNAMENT_LOD.mid, 0.08);
+    l.addLevel(one(set.far), ORNAMENT_LOD.far, 0.08);
+    group.add(l);
+  };
+  if (orn.chidu) mk3(orn.chidu, chidu); else mk(chiduGeo(), chidu, roofClay(), chiduGeo(true));
+  if (orn.yongdu) mk3(orn.yongdu, yongdu); else mk(yongduGeo(), yongdu, roofClay(), yongduGeo(true));
+  if (orn.japsang) orn.japsang.forEach((set, kind) => mk3(set, jabsNew[kind]));
+  else jabs.forEach((list, kind) => mk(japsangGeo(kind), list, roofClay(), japsangGeo(kind, true)));
   group.userData.counts = { chidu: chidu.length, yongdu: yongdu.length, jab: jabs.reduce((a, l) => a + l.length, 0) };
   return group;
 }

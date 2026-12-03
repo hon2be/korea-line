@@ -38,3 +38,21 @@ def update_manifest(manifest_path, entry):
     with open(manifest_path, 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
         f.write('\n')
+
+
+def export_glb_multi(obs, path):
+    """오브젝트 여러 개를 한 glb 에 담는다는 뜻(마디마다 이름을 붙여 three 에서 이름으로 꺼낸다. 예: 적새 어두운 덮개 · 흰 양성바름)"""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    for o in bpy.context.scene.objects:
+        o.select_set(False)
+    for o in obs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = obs[0]
+    bpy.ops.export_scene.gltf(
+        filepath=path, export_format='GLB', use_selection=True, export_yup=True, export_apply=False,
+        export_normals=True, export_texcoords=True, export_tangents=False, export_materials='NONE',
+        export_vertex_color='ACTIVE', export_active_vertex_color_when_no_material=True,
+        export_draco_mesh_compression_enable=False, export_cameras=False, export_lights=False,
+        export_animations=False, export_extras=False,
+    )
+    return os.path.getsize(path)
