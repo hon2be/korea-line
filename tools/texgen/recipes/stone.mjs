@@ -8,6 +8,7 @@
 import { fbm, gnoise, n01, hashf, voronoi } from '../lib/noise.mjs';
 import { hex, mix, mixRGB, smoothstep, clamp, makeField, cavityAO } from '../lib/field.mjs';
 import { pack } from '../lib/pack.mjs';
+import { warpedFlagstones } from '../lib/contour.mjs';
 
 const BASE = hex('#a89f92');      // 박석 기본색 (추정)
 const WARM = hex('#b7a58e');      // 따뜻한 돌 (사진 #c7b5a0 쪽)
@@ -69,40 +70,24 @@ function graniteColor(gr, cellTone, warm) {
 }
 
 /**
- * 직사각 판석을 줄 어긋나게 쌓은 박석 한 판(8m x 8m, 줄 6 · 줄당 5장). 이음새 없이 이어붙이는 용도: 조정 바닥, 월대 위 바닥.
+ * 등고선 워핑으로 줄눈을 휘게 한 박석 한 판(8m x 8m, 줄 6 · 줄당 4~7장). 이음새 없이 이어붙이는 용도: 조정 바닥, 월대 위 바닥.
  * 그림 한 변 = 8m 로 가정해서 텍셀 밀도는 128px/m 다.
  */
 function buildBakseok({ width: w, height: h, seed }) {
   const S = 8, ppm = w / S;
   const r = makeField(w, h), g = makeField(w, h), b = makeField(w, h), hf = makeField(w, h), ro = makeField(w, h), ao = makeField(w, h);
   const vo = {};
-  // 줄을 어긋나게 쌓은 직사각 판석 배치: 줄 높이와 판 길이를 난수로 정하되 합이 정확히 8m 라 이어붙는다는 뜻
-  // (감사 03: 폴리곤 마당과 근경 직사각 판석의 무늬 종류가 달랐고, 로드뷰 박석도 직사각에 가깝다)
-  const norm = (arr, total) => { const sum = arr.reduce((a, c) => a + c, 0); return arr.map((v) => (v * total) / sum); };
-  const rowH = norm(Array.from({ length: 6 }, (_, j) => 0.7 + 0.9 * hashf(j, 91, seed)), S);
-  const rowY = rowH.reduce((acc, hh) => { acc.push(acc[acc.length - 1] + hh); return acc; }, [0]);
-  const rows = rowH.map((hh, j) => {
-    const widths = norm(Array.from({ length: 5 }, (_, k) => 0.7 + 1.5 * hashf(j * 7 + k, 92, seed)), S);
-    return { widths, cum: widths.reduce((acc, ww) => { acc.push(acc[acc.length - 1] + ww); return acc; }, [0]), off: hashf(j, 93, seed) * S };
-  });
-  const NC = 5;                                   // 줄 6 x 5장, 평균 1.3 x 1.6m
+  // 등고선 워핑 판석: 줄눈은 lib/contour.mjs 가 높이장 등고선으로 만든다는 뜻 (줄 5 · 줄당 3~5장, 평균 1.6 x 2m, 크기와 모양이 섞인다)
+  const flag = warpedFlagstones({ rows: 5, colsMin: 3, colsMax: 5, sizeM: S, seed: seed + 5 });
+  const NC = 5;
   for (let y = 0; y < h; y++) {
     const v = (y + 0.5) / h;
     for (let x = 0; x < w; x++) {
       const u = (x + 0.5) / w, i = y * w + x;
       // 셀 경계가 곧게 안 보이게 좌표를 살짝 흔든다는 뜻 (이어붙기 위해 주기 노이즈만 쓴다)
       const wu = u + 0.016 * fbm(u, v, 4, 4, seed + 21, 5, 0.55), wv = v + 0.016 * fbm(u, v, 4, 4, seed + 22, 5, 0.55);
-      const Y = ((wv % 1) + 1) % 1 * S;
-      let rj = rowH.length - 1;
-      for (let j = 0; j < rowH.length; j++) if (Y < rowY[j + 1]) { rj = j; break; }
-      const R = rows[rj];
-      const X = ((((wu % 1) + 1) % 1 * S + R.off) % S);
-      let ck = R.widths.length - 1;
-      for (let k = 0; k < R.widths.length; k++) if (X < R.cum[k + 1]) { ck = k; break; }
-      const edgeM = Math.min(X - R.cum[ck], R.cum[ck + 1] - X, Y - rowY[rj], rowY[rj + 1] - Y);
-      const cu = S / NC;
-      vo.rx = ((R.cum[ck] + R.cum[ck + 1]) / 2 - X) / cu; vo.ry = ((rowY[rj] + rowY[rj + 1]) / 2 - Y) / cu;
-      vo.ix = ck + rj * 5; vo.iy = rj;
+      flag(wu, wv, vo);
+      const edgeM = vo.dist;
       const gap = 0.012 + 0.024 * Math.pow(n01(fbm(u, v, 12, 12, seed + 23, 3)), 1.6);                 // 줄눈 폭 1~2.5cm, 군데군데 넓다
       const half = gap / 2;
       const joint = 1 - smoothstep(half - 0.002, half + 0.004, edgeM);
