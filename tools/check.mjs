@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync, existsSync, writeFileSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, extname, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BASELINE = join(ROOT, 'tools/baseline.json');
@@ -147,7 +147,13 @@ const kitBodies = read('src/stages/kit.js').split(/(?=export function )/);
 const reliefOf = (name) => { const b = kitBodies.find((x) => x.startsWith(`export function ${name}(`)); return !!b && /normalNode|bumpNode|positionNode/.test(b); };
 const reliefMaterials = RELIEF_FNS.filter(reliefOf).length;
 
-const current = { englishComments, flatPaint, plainBoxes, reliefMaterials };
+// 장면 파일이 나무·바위·석물류 지오메트리를 직접 만드는 호출 수 (R26 L05). 부품은 library 로 보낸다는 뜻
+const stripComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+const sceneFiles = walk('src/stages').filter((f) => /\/(scenery[^/]*|geunjeongjeon)\.js$/.test(f));
+let directBuilds = 0;
+for (const f of sceneFiles) directBuilds += (stripComments(read(f)).match(/new\s+THREE\.(?:Icosahedron|Lathe|Cylinder|Sphere|Cone|Torus|Capsule)Geometry|new\s+THREE\.InstancedMesh|new\s+THREE\.BufferGeometry/g) || []).length;
+
+const current = { englishComments, flatPaint, plainBoxes, reliefMaterials, directBuilds };
 if (process.argv.includes('--update-baseline')) {
   writeFileSync(BASELINE, `${JSON.stringify(current, null, 2)}\n`);
   console.log('baseline 저장:', current);
@@ -166,6 +172,8 @@ if (!existsSync(BASELINE)) {
   else add('C14', 'R23', plainBoxes > base.plainBoxes ? 'FAIL' : 'PASS', `단순 box 호출 ${plainBoxes}곳 (기준선 ${base.plainBoxes}, 늘면 실패)`);
   if (base.reliefMaterials === undefined) add('C15', 'R23', 'WARN', `baseline 에 reliefMaterials 없음. 굴곡 처리 재질 ${reliefMaterials}/${RELIEF_FNS.length}`);
   else add('C15', 'R23', reliefMaterials < base.reliefMaterials ? 'FAIL' : reliefMaterials < RELIEF_FNS.length ? 'WARN' : 'PASS', `굴곡 처리 재질 ${reliefMaterials}/${RELIEF_FNS.length} (기준선 ${base.reliefMaterials}, 줄면 실패, 목표는 전부)`);
+  if (base.directBuilds === undefined) add('C21', 'R26', 'WARN', `baseline 에 directBuilds 없음. 현재 장면 직접 제작 ${directBuilds}곳`);
+  else add('C21', 'R26', directBuilds > base.directBuilds ? 'FAIL' : 'PASS', `장면 파일의 직접 제작 지오메트리 ${directBuilds}곳 (기준선 ${base.directBuilds}, 늘면 실패. 부품은 src/library 로)`);
 }
 
 // ---------- 지붕 기와는 실제 형태로 (R23) ----------
@@ -196,6 +204,44 @@ if (!libFiles.length) {
     const parts = libFiles.filter((f) => f !== regFile && !/\/(core|material)\//.test(f) && !f.endsWith('/index.js'));
     const missing = parts.filter((f) => !reg.includes(f.replace(/^src\/library\//, '').replace(/\.js$/, '')));
     add('C20', 'R26', missing.length ? 'FAIL' : 'PASS', missing.length ? `registry 에 없는 부품 파일: ${missing.join(', ')}` : `부품 파일 ${parts.length}개가 registry 에 모두 있음`);
+    // 동명 중복 (L02): 부품이 내보내는 이름을 장면 파일이 새로 선언하면 실패. re-export 는 선언이 아니라 통과
+    const { PARTS = {}, MATERIALS = {} } = await import(pathToFileURL(join(ROOT, regFile)).href);
+    const all = { ...PARTS, ...MATERIALS };
+    const camel = (id) => id.replace(/-(\w)/g, (_, c) => c.toUpperCase());
+    const names = [...new Set(Object.entries(all).flatMap(([id, p]) => [...(p.exports ?? []), camel(id)]))];
+    const stageFiles = walk('src/stages').filter((f) => f.endsWith('.js'));
+    const decl = new RegExp(String.raw`^\s*(?:export\s+)?(?:async\s+)?(?:function\s*\*?\s+|(?:const|let|var)\s+)(${names.join('|')})\b`, 'm');
+    const dup = stageFiles.filter((f) => decl.test(stripComments(read(f))));
+    add('C22', 'R26', dup.length ? 'FAIL' : 'PASS', dup.length ? `장면 파일이 부품 이름을 새로 선언: ${dup.join(', ')}` : `부품 이름 ${names.length}개를 장면 파일이 다시 만들지 않음`);
+    // usedBy 일치 (L04): 명소 진입 파일에서 import 를 따라가 닿는 library 파일 ↔ registry 의 usedBy
+    const idx = read('src/stages/index.js');
+    const defsAt = idx.slice(idx.indexOf('const defs = ['));
+    const order = [...defsAt.matchAll(/^\s*(?:\{\s*id:\s*|\[\s*)'([a-z0-9-]+)'/gm)].map((m) => m[1]);
+    const reach = (entry) => {
+      const seen = new Set(); const stack = [entry];
+      while (stack.length) {
+        const f = stack.pop(); if (seen.has(f) || !existsSync(join(ROOT, f))) continue; seen.add(f);
+        for (const m of stripComments(read(f)).matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
+          const abs = join(f.replace(/\/[^/]*$/, ''), m[1]);
+          stack.push(abs.endsWith('.js') ? abs : `${abs}.js`);
+        }
+      }
+      return seen;
+    };
+    const usedNow = {};
+    for (const m of idx.matchAll(/import\s+\*\s+as\s+(\w+)\s+from\s+'\.\/([^']+)'/g)) {
+      const no = order.indexOf(m[1].toLowerCase()) + 1;
+      if (!no) continue;
+      for (const f of reach(`src/stages/${m[2]}`)) {
+        const part = Object.entries(all).find(([, p]) => `src/library/${p.path}` === f);
+        if (part) (usedNow[part[0]] ??= new Set()).add(no);
+      }
+    }
+    const mism = Object.entries(all).filter(([id, p]) => {
+      const want = new Set(p.usedBy ?? []); const got = usedNow[id] ?? new Set();
+      return want.size !== got.size || [...want].some((n) => !got.has(n));
+    }).map(([id]) => id);
+    add('C23', 'R26', mism.length ? 'FAIL' : 'PASS', mism.length ? `registry usedBy 와 실제 사용 명소가 다름: ${mism.join(', ')}` : `registry 부품 ${Object.keys(all).length}개의 usedBy 가 실제 사용과 일치`);
   }
 }
 
