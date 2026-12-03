@@ -331,7 +331,8 @@ export function build({ textures }) {
     // 가까이 보는 장면: 공포·처마·난간 같은 디테일 자리라는 뜻
     details: [
       { pos: new THREE.Vector3(8, 4.2, 20), look: new THREE.Vector3(0, 10.2, 9) },
-      { pos: new THREE.Vector3(-17.5, 3.0, 26.5), look: new THREE.Vector3(-25, 3.2, 32.2) },
+      // 드므 바로 앞에 붙으면 항아리가 화면을 가리니까 11m쯤 물러나서 난간·서수상·드므를 같이 잡는 자리라는 뜻
+      { pos: new THREE.Vector3(-9, 3.4, 36), look: new THREE.Vector3(-21, 3.0, 28.5) },
       { pos: new THREE.Vector3(31, 5.6, 40.5), look: new THREE.Vector3(17, 10.5, 14) },
     ],
   };
