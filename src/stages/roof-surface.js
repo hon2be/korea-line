@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { clamp, sgn, Mesh3, rgb } from './roof-util.js';
 
 const abs = Math.abs;
+const TILE_W = 0.34, TILE_L = 0.28;   // 기와 한 쌍 폭과 한 줄 길이 (roof-tiles.js 의 PW · TL 과 같은 값이라는 뜻)
 
 /**
  * 곡면 함수 묶음.
@@ -116,15 +117,31 @@ export function buildShell(S, { drop = 0.035 } = {}) {
     const R = rows.length, C = rows[0].length;
     const make = (mesh, dy, flipUnder) => {
       const id = [];
+      // 윗면은 텍스처 uv 를 같이 준다는 뜻: u = 가로(안허리곡 전 평면 좌표)를 기와 한 쌍 폭으로 나눈 값, v = 처마 끝에서 안쪽으로 잰 호 길이를 줄 길이로 나눈 값
+      // (기와 쌍을 까는 열 · 줄 간격과 같아서 바탕 면의 수키와 줄이 인스턴스 기와와 같은 자리에 선다)
+      const withUV = !flipUnder;
+      const pos = [], arc = [];
       for (let j = 0; j < R; j++) {
-        const rowIds = [];
+        const rowP = [];
         for (let i = 0; i < C; i++) {
           const [x, z] = rows[j][i];
           const X = x * (kind === 'S' ? f.sx : 1), Z = z * (kind === 'F' ? f.sz : 1);
           S.P(X, Z, mode(kind), v, dy);
-          const depth = clamp((S.ez - abs(Z)) / S.run, 0, 1);
+          rowP.push({ p: v.clone(), lat: kind === 'F' ? X : Z, depth: clamp((S.ez - abs(Z)) / S.run, 0, 1) });
+        }
+        pos.push(rowP);
+      }
+      if (withUV) for (let i = 0; i < C; i++) {            // 맨 끝 줄(처마)에서 안쪽으로 호 길이를 쌓는다
+        arc[R - 1] = arc[R - 1] ?? [];
+        arc[R - 1][i] = 0;
+        for (let j = R - 2; j >= 0; j--) { arc[j] = arc[j] ?? []; arc[j][i] = arc[j + 1][i] + pos[j][i].p.distanceTo(pos[j + 1][i].p); }
+      }
+      for (let j = 0; j < R; j++) {
+        const rowIds = [];
+        for (let i = 0; i < C; i++) {
+          const { p, lat, depth } = pos[j][i];
           // 밑면은 처마 쪽이 조금 밝고 안쪽으로 갈수록 어둡다는 뜻 (빛이 덜 든다)
-          rowIds.push(mesh.v(v.x, v.y, v.z, dark, flipUnder ? 1.4 - 0.5 * depth : 1));
+          rowIds.push(mesh.v(p.x, p.y, p.z, dark, flipUnder ? 1.4 - 0.5 * depth : 1, withUV ? [-lat / TILE_W, 1 - arc[j][i] / TILE_L] : null));
         }
         id.push(rowIds);
       }
@@ -192,9 +209,9 @@ export function buildShell(S, { drop = 0.035 } = {}) {
       for (let i = 0; i <= n; i++) {
         const z = -S.zp + (2 * S.zp * i) / n, X = sx * S.rl;
         S.P(X, z, 'h', v, -0.0);
-        const lo = wall.v(v.x, v.y, v.z, plaster);
+        const lo = wall.v(v.x, v.y, v.z, plaster, 1, [z, v.y]);
         S.P(X, z, 'f', v, 0.0);
-        const hi = wall.v(v.x, v.y, v.z, plaster);
+        const hi = wall.v(v.x, v.y, v.z, plaster, 1, [z, v.y]);
         ids.push([lo, hi]);
       }
       const s = wall.idx.length;

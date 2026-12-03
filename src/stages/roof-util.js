@@ -174,7 +174,7 @@ export function frameFromUpFwd(up, fwd, X = new THREE.Vector3(), Y = new THREE.V
 /**
  * 인스턴스 목록을 격자 칸(chunk 미터)으로 묶어 칸마다 LOD 를 만든다는 뜻.
  * items: { mat(Float32Array 16), col([r,g,b]), x, y, z } 목록, levels: [{ geo, dist }] (dist 부터 그 지오메트리, 끝에서 hideAt 이면 숨김)
- * 한 칸의 모든 단계가 같은 행렬·색 버퍼를 같이 쓴다는 뜻
+ * 한 칸의 모든 단계가 같은 행렬·색 버퍼를 같이 쓴다는 뜻 (levels 항목에 mat 이 있으면 그 단계만 다른 재질을 쓴다)
  */
 export function chunkedLod(items, levels, material, { chunk = 12, hideAt = null, cast = false, receive = true } = {}) {
   const group = new THREE.Group();
@@ -194,8 +194,8 @@ export function chunkedLod(items, levels, material, { chunk = 12, hideAt = null,
       mats[i * 16 + 12] -= cx; mats[i * 16 + 13] -= cy; mats[i * 16 + 14] -= cz;
       cols[i * 3] = it.col[0]; cols[i * 3 + 1] = it.col[1]; cols[i * 3 + 2] = it.col[2];
     });
-    const mk = (geo) => {
-      const im = new THREE.InstancedMesh(geo, material, n);
+    const mk = (geo, mat = material) => {
+      const im = new THREE.InstancedMesh(geo, mat, n);
       im.instanceMatrix = new THREE.InstancedBufferAttribute(mats, 16);
       im.instanceColor = new THREE.InstancedBufferAttribute(cols, 3);
       im.count = n; im.castShadow = cast; im.receiveShadow = receive;
@@ -203,7 +203,7 @@ export function chunkedLod(items, levels, material, { chunk = 12, hideAt = null,
     };
     const lod = new THREE.LOD();
     lod.position.set(cx, cy, cz);
-    levels.forEach((l, i) => lod.addLevel(mk(l.geo), l.dist, i ? 0.08 : 0));   // 경계에서 깜빡이지 않게 거리의 8% 만큼 여유를 둔다는 뜻
+    levels.forEach((l, i) => lod.addLevel(mk(l.geo, l.mat), l.dist, i ? 0.08 : 0));   // 경계에서 깜빡이지 않게 거리의 8% 만큼 여유를 둔다는 뜻
     if (hideAt != null) lod.addLevel(new THREE.Object3D(), hideAt, 0.08);
     group.add(lod);
   }

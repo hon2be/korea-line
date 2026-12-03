@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { makeSurface, buildShell } from './roof-surface.js';
 import { buildTiles, buildMakse } from './roof-tiles.js';
 import { buildRidges } from './roof-ridge.js';
+import { roofShellTextured } from './roof-mat.js';
 import { buildEave, DEPTH } from './roof-eave.js';
 
 /**
@@ -30,7 +31,9 @@ export function buildHanokRoof({
 
   const shell = buildShell(S);
   const mk = (geo, mat, cast = true) => { if (!geo) return; const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; group.add(m); return m; };
-  mk(shell.top, M.roofTile);
+  // 구운 기와 텍스처가 있으면 바탕 면(먼 거리에서 보이는 면)에 입힌다는 뜻
+  const shellTex = M.textures?.assets?.roofTile && !/[?&]rooftex=0/.test(location.search);
+  mk(shell.top, shellTex ? roofShellTextured(M.textures.assets) : M.roofTile);
   mk(shell.under, M.vcolDouble, false);
   mk(shell.wall, M.plaster);
 

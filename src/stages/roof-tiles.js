@@ -3,13 +3,25 @@
 // 가까우면 상세 쌍, 멀면 단순 쌍, 더 멀면 인스턴스를 빼고 밑 바탕 면(노멀 요철)만 남긴다는 뜻
 import * as THREE from 'three/webgpu';
 import { Mesh3, rgb, hash2, vnoise2, setBasis, chunkedLod } from './roof-util.js';
-import { roofClay } from './roof-mat.js';
+import { roofClay, roofTileTextured } from './roof-mat.js';
 
 export const PW = 0.34;      // 암키와 한 장 폭 (수키와 줄 간격)
 export const TL = 0.28;      // 한 줄이 비치는 길이
 const R_SU = 0.092;          // 수키와 반지름
 
 const V = () => new THREE.Vector3();
+
+// 구운 기와 텍스처(한 쌍 uv 0~1) 좌표. u 는 수키와 마루(0)에서 옆구리(0.335)·암키와 골 가운데(0.5)·다음 마루(1)까지, v 는 용마루 쪽 0 에서 처마 끝 1 이라는 뜻
+const U_SU = 0.335;
+/** 마루에서 왼쪽으로 d(m) 떨어진 암키와·수키와 위 점의 텍스처 u. 수키와 반지름 r, 한 쌍 폭 w */
+function uTex(d, w = PW, r = R_SU) {
+  if (d <= 0) return 1 - Math.min(1, -d / r) * U_SU;                          // 마루 오른쪽 옆구리
+  if (d <= r) return (d / r) * U_SU;                                          // 마루 왼쪽 옆구리
+  const flat = w - 2 * r;                                                     // 두 수키와 사이 암키와 골
+  if (d <= r + flat) return U_SU + ((d - r) / flat) * (1 - 2 * U_SU);
+  return 1 - U_SU + ((d - r - flat) / r) * U_SU;                              // 이웃 수키와 밑으로 들어간 쪽
+}
+const vTex = (z, L = TL) => Math.min(1, Math.max(0, (z + L / 2) / L));
 
 /** 기와 한 쌍. 원점은 암키와 가운데, +z 가 처마 쪽, +x 쪽 가장자리에 수키와가 얹힌다는 뜻 */
 export function tilePairGeo(detail = 2) {
@@ -29,7 +41,7 @@ export function tilePairGeo(detail = 2) {
       const x = (u * (w - 0.012)) / 2;
       const y = cd * u * u + yAt(zs[zi]) + 0.01;
       const ao = (zi === 0 ? 0.4 : 0.85) * (0.62 + 0.38 * (1 - Math.abs(u)));   // 수키와 옆 골은 어둡다는 뜻
-      row.push(m.v(x, y, zs[zi], white, ao));
+      row.push(m.v(x, y, zs[zi], white, ao, [uTex(w / 2 - x), vTex(zs[zi])]));
     }
     idx.push(row);
   }
@@ -39,9 +51,9 @@ export function tilePairGeo(detail = 2) {
     const last = idx[idx.length - 1];
     const lip = last.map((id, i) => {
       const u = -1 + (2 * i) / segX;
-      return m.v(m.pos[id * 3], m.pos[id * 3 + 1] - t, m.pos[id * 3 + 2], white, 0.55);
+      return m.v(m.pos[id * 3], m.pos[id * 3 + 1] - t, m.pos[id * 3 + 2], white, 0.55, [uTex(w / 2 - m.pos[id * 3]), 1]);
     });
-    const top2 = last.map((id) => m.v(m.pos[id * 3], m.pos[id * 3 + 1], m.pos[id * 3 + 2], white, 0.95));
+    const top2 = last.map((id) => m.v(m.pos[id * 3], m.pos[id * 3 + 1], m.pos[id * 3 + 2], white, 0.95, [uTex(w / 2 - m.pos[id * 3]), 1]));
     for (let i = 0; i < segX; i++) m.tri(top2[i], lip[i], top2[i + 1]), m.tri(top2[i + 1], lip[i], lip[i + 1]);
   }
 
@@ -56,7 +68,7 @@ export function tilePairGeo(detail = 2) {
       const a = (k / nA) * Math.PI;                    // 오른쪽 바닥에서 왼쪽 바닥으로
       const y = Math.sin(a) * r * 1.3 + yAt(z) + 0.005;
       const sh = 0.5 + 0.5 * Math.sin(a);              // 꼭대기가 밝고 옆구리는 어둡다는 뜻
-      ring.push(m.v(cx + Math.cos(a) * r, y, z, white, (z === zHi ? 0.4 : 0.55) + 0.6 * sh * (z === zHi ? 0.7 : 1)));
+      ring.push(m.v(cx + Math.cos(a) * r, y, z, white, (z === zHi ? 0.4 : 0.55) + 0.6 * sh * (z === zHi ? 0.7 : 1), [uTex(-Math.cos(a) * r), z === zHi ? 0 : 1]));
     }
     rings.push(ring);
   }
@@ -271,7 +283,10 @@ export function buildTiles(S, M, { seed = 1, reach = 1e9, chunk = 12, nearDist =
   for (const s of [1, -1]) laySide('S', s, fid++);
 
   // 묶음마다 LOD: 가까이는 상세 쌍, 중간은 단순 쌍, 멀리는 비운다는 뜻 (밑 바탕 면이 기와 줄 무늬를 대신한다)
-  const group = chunkedLod(items, [{ geo: geoNear, dist: 0 }, { geo: geoFar, dist: nearDist }], roofClay(), { chunk, hideAt: farDist });
+  // 구운 텍스처가 있으면 가까운 단계만 텍스처 재질을 쓰고, 중간 단계(30m~)는 정점색 흙 재질로 둔다는 뜻 (먼 기와는 어차피 밉맵 평균색이라 비용만 든다)
+  const tex = M.textures?.assets?.roofTile;
+  const nearMat = tex && !(typeof location !== 'undefined' && /[?&]rooftex=0/.test(location.search)) ? roofTileTextured(M.textures.assets, { gain: 2.3 }) : null;
+  const group = chunkedLod(items, [{ geo: geoNear, dist: 0, mat: nearMat ?? undefined }, { geo: geoFar, dist: nearDist }], roofClay(), { chunk, hideAt: farDist });
   group.name = 'tiles';
   group.userData.units = stats.units;
   return group;
