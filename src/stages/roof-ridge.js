@@ -1,7 +1,7 @@
 // 마루와 장식. 용마루·내림마루·추녀마루를 적새(기와를 쌓은 둥근 단면) 곡선 관으로 덮고, 취두·용두·잡상을 올린다는 뜻
 import * as THREE from 'three/webgpu';
 import { Mesh3, rrect, dome, sweep, rgb, hash2, clamp, smooth } from './roof-util.js';
-import { roofClay } from './roof-mat.js';
+import { roofClay, roofPlaster } from './roof-mat.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -89,6 +89,67 @@ function shapeOf(list, hinge = null, open = 0) {
 }
 
 /**
+ * 윤곽(Shape)을 둥근 단면으로 부풀린다는 뜻. 압출은 위에서 보면 네모 판이라서, 윤곽의 위아래(또는 좌우) 폭을 따라 타원 고리를 쌓아 머리와 몸통을 둥글게 만든다.
+ *  - axis 'x' 면 윤곽의 x 를 따라 한 칸씩, 'y' 면 y 를 따라 쌓는다. W(c) 는 윤곽 밖 방향(앞뒤) 반폭, rib(c) 는 비늘 요철 배율, shift(c) 는 몸이 휘는 정도
+ *  - 결과 좌표는 윤곽 좌표 그대로 (X, Y, 폭은 Z). 안쪽을 보는 면이 되면 부피 부호를 보고 한 번에 뒤집는다
+ */
+function loft(shape, { axis = 'x', N = 14, K = 12, W, rib = null, shift = null, colorFn, exp = 0.85 }) {
+  const pts = shape.getPoints(24);
+  const mainOf = axis === 'x' ? (q) => q.x : (q) => q.y, crossOf = axis === 'x' ? (q) => q.y : (q) => q.x;
+  let c0 = 1e9, c1 = -1e9;
+  for (const q of pts) { c0 = Math.min(c0, mainOf(q)); c1 = Math.max(c1, mainOf(q)); }
+  const eps = (c1 - c0) * 0.004;
+  const ext = (c) => {
+    let lo = 1e9, hi = -1e9;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1], ma = mainOf(a), mb = mainOf(b);
+      if ((ma - c) * (mb - c) > 0 || ma === mb) continue;
+      const v = crossOf(a) + ((c - ma) / (mb - ma)) * (crossOf(b) - crossOf(a));
+      lo = Math.min(lo, v); hi = Math.max(hi, v);
+    }
+    return [lo, hi];
+  };
+  const m = new Mesh3();
+  const rings = [];
+  for (let i = 0; i <= N; i++) {
+    const c = c0 + eps + ((c1 - c0 - 2 * eps) * i) / N;
+    const [lo, hi] = ext(c);
+    if (hi < lo) continue;
+    const f = rib ? rib(c) : 1;
+    const mid = (lo + hi) / 2 + (shift ? shift(c) : 0), half = ((hi - lo) / 2) * f, w = W(c) * f;
+    const ring = [];
+    for (let k = 0; k < K; k++) {
+      const a = (k / K) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      const u = Math.sign(ca) * Math.pow(Math.abs(ca), exp), v = Math.sign(sa) * Math.pow(Math.abs(sa), exp);
+      const X = axis === 'x' ? c : mid + half * u, Y = axis === 'x' ? mid + half * v : c, Z = axis === 'x' ? w * u : w * v;
+      ring.push(m.v(X, Y, Z, colorFn(X, Y, Z)));
+    }
+    rings.push(ring);
+  }
+  for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < K; k++) {
+    const k2 = (k + 1) % K;
+    m.tri(rings[i][k], rings[i][k2], rings[i + 1][k]); m.tri(rings[i][k2], rings[i + 1][k2], rings[i + 1][k]);
+  }
+  for (const [ri, flip] of [[0, true], [rings.length - 1, false]]) {
+    const ring = rings[ri];
+    const ids = ring.map((id) => m.v(m.pos[id * 3], m.pos[id * 3 + 1], m.pos[id * 3 + 2], [m.col[id * 3], m.col[id * 3 + 1], m.col[id * 3 + 2]]));
+    let cx = 0, cy = 0, cz = 0;
+    ring.forEach((id) => { cx += m.pos[id * 3]; cy += m.pos[id * 3 + 1]; cz += m.pos[id * 3 + 2]; });
+    const cc = m.v(cx / K, cy / K, cz / K, [m.col[ring[0] * 3], m.col[ring[0] * 3 + 1], m.col[ring[0] * 3 + 2]]);
+    for (let k = 0; k < K; k++) { const k2 = (k + 1) % K; if (flip) m.tri(cc, ids[k2], ids[k]); else m.tri(cc, ids[k], ids[k2]); }
+  }
+  // 부피 부호가 음수면 안쪽을 보는 것이라 전체를 뒤집는다는 뜻
+  let vol = 0;
+  const P = m.pos;
+  for (let t = 0; t < m.idx.length; t += 3) {
+    const a = m.idx[t] * 3, b = m.idx[t + 1] * 3, c = m.idx[t + 2] * 3;
+    vol += P[a] * (P[b + 1] * P[c + 2] - P[b + 2] * P[c + 1]) - P[a + 1] * (P[b] * P[c + 2] - P[b + 2] * P[c]) + P[a + 2] * (P[b] * P[c + 1] - P[b + 1] * P[c]);
+  }
+  if (vol < 0) for (let t = 0; t < m.idx.length; t += 3) { const q = m.idx[t + 1]; m.idx[t + 1] = m.idx[t + 2]; m.idx[t + 2] = q; }
+  return m;
+}
+
+/**
  * 용 머리 하나를 m 에 쌓는다는 뜻. 앞이 +z, 위가 +y. 크기는 코끝이 z=1.08 쯤.
  * 윗머리(이마 · 사자코 · 눈두덩), 벌어진 아래턱, 송곳니, 혀, 곡선 뿔, 수염, 목덜미 갈기를 각각 다른 덩어리로 뽑아 입 · 뿔 · 수염 · 갈기 윤곽이 보이게 한다
  */
@@ -102,7 +163,14 @@ function dragonHead(m, { open = 0.3, tone = [0.03, 0.034, 0.04], lite = [0.07, 0
     [0.62, 0.82, 0.42, 0.98, 0.14, 0.94],                // 눈두덩 · 이마 · 정수리
     [-0.14, 0.9, -0.4, 0.78, -0.55, 0.64], [-0.55, 0.14],
   ]);
-  const g = extrudeProfile(skull, 0.44, 0.06, (x, y) => k(tone, 0.8 + 0.35 * smooth(0.1, 0.95, y)), lo);
+  // 윗머리는 압출 대신 둥근 단면으로 부풀린다. 입 안쪽(윗턱 아래)은 붉은 입천장으로 둥글게
+  const mouthRed = [0.13, 0.025, 0.02];
+  const sk = loft(skull, {
+    axis: 'x', N: lo ? 7 : 16, K: lo ? 8 : 14,
+    W: (s2) => 0.23 * (1 - 0.3 * smooth(0.55, 1.1, s2)) * (0.6 + 0.4 * smooth(-0.56, -0.2, s2)),
+    colorFn: (x, y) => (y < 0.3 && x > -0.1 ? k(mouthRed, 0.8 + 0.5 * smooth(0, 0.3, y)) : k(tone, 0.8 + 0.35 * smooth(0.1, 0.95, y))),
+  });
+  const g = sk.toGeometry();
   g.rotateY(-Math.PI / 2);
   m.addGeo(g, new THREE.Matrix4());
   // 아래턱: 윗머리와 따로 압출해 힌지(뒤쪽 -0.2, 0.17)에서 벌린다
@@ -113,7 +181,11 @@ function dragonHead(m, { open = 0.3, tone = [0.03, 0.034, 0.04], lite = [0.07, 0
     [1.0, 0.16, 1.05, 0.05, 0.94, -0.06],                 // 턱끝
     [0.7, -0.14, 0.2, -0.16, -0.1, -0.1], [-0.35, -0.02], [-0.35, 0.17],
   ], hinge, open);
-  const gj = extrudeProfile(lowShape, 0.34, 0.05, (x, y) => k(tone, 0.7 + 0.3 * smooth(-0.2, 0.2, y)), lo);
+  const gj = loft(lowShape, {
+    axis: 'x', N: lo ? 6 : 14, K: lo ? 8 : 12,
+    W: (s2) => 0.18 * (1 - 0.35 * smooth(0.6, 1.0, s2)) * (0.65 + 0.35 * smooth(-0.4, 0, s2)),
+    colorFn: (x, y) => (y > 0.05 ? k(mouthRed, 0.9) : k(tone, 0.75 + 0.3 * smooth(-0.2, 0.2, y))),
+  }).toGeometry();
   gj.rotateY(-Math.PI / 2);
   jaw.addGeo(gj, new THREE.Matrix4());
   const lowPt = (z, y) => { const c = Math.cos(open), s2 = Math.sin(open); return [hinge[0] + (z - hinge[0]) * c + (y - hinge[1]) * s2, hinge[1] - (z - hinge[0]) * s2 + (y - hinge[1]) * c]; };
@@ -177,29 +249,23 @@ export function chiduGeo(lo = false) {
     [-0.2, 1.5, -0.38, 1.2, -0.46, 0.8],
     [-0.5, 0.5, -0.52, 0.25, -0.5, 0],
   ]);
-  const mid = [0.03, 0.034, 0.04], lite = [0.07, 0.078, 0.09];
-  const depth = 0.62;
-  const g = extrudeProfile(s, depth, 0.07, (x, y) => {
-    const k = 0.75 + 0.35 * smooth(0, 2, y);
-    return [mid[0] * k, mid[1] * k, mid[2] * k];
-  }, lo);
+  const lite = [0.07, 0.078, 0.09];
+  // 몸통: 윤곽을 둥근 단면으로 부풀리고, 높이를 따라 비늘 요철(톱니 단면)과 몸이 휘는 곡선을 준다. 비늘 줄마다 청회 · 갈회 · 녹회 톤이 번갈아 바뀐다는 뜻
+  const TONES = [[0.018, 0.028, 0.048], [0.075, 0.05, 0.034], [0.026, 0.062, 0.045], [0.06, 0.056, 0.064]];
+  const body = loft(s, {
+    axis: 'y', N: lo ? 12 : 34, K: lo ? 8 : 14,
+    W: (y) => 0.31 - 0.11 * smooth(0.3, 1.7, y),
+    shift: (y) => 0.09 * Math.sin((y / 1.74) * Math.PI) + 0.05 * Math.sin((y / 1.74) * Math.PI * 2),
+    rib: lo ? null : (y) => { const f = (y / 0.22) % 1; return 1 + 0.1 * (f < 0.3 ? f / 0.3 : 1 - (f - 0.3) / 0.7) * smooth(0.1, 0.4, y) * (1 - smooth(1.5, 1.7, y)); },
+    colorFn: (x, y) => { const row = Math.floor(y / 0.22), t = TONES[((row % 4) + 4) % 4], f = (y / 0.22) % 1, k = 0.75 + 0.3 * smooth(0, 2, y) + 0.25 * (1 - Math.abs(f - 0.3)); return [t[0] * k, t[1] * k, t[2] * k]; },
+  });
   const m = new Mesh3();
-  m.addGeo(g, new THREE.Matrix4());
-  // 몸통의 비늘 띠: 윤곽에서 높이마다 안팎 가장자리를 구해 몸통보다 조금 두껍게 두른다는 뜻
-  const pts = s.getPoints(40);
-  const edge = (y) => {
-    let lo = 9, hi = -9;
-    for (const q of pts) if (Math.abs(q.y - y) < 0.08) { lo = Math.min(lo, q.x); hi = Math.max(hi, q.x); }
-    return [lo, hi];
-  };
-  for (const y of [0.2, 0.42, 0.64, 0.86, 1.08, 1.3, 1.52]) {
-    const [lw, hg] = edge(y);
-    if (hg < lw) continue;
-    part(m, new THREE.BoxGeometry(hg - lw + 0.08, 0.075, depth + 0.22), place((lw + hg) / 2, y, 0, 0, 0, -0.06), [0.06, 0.066, 0.078]);
-  }
+  m.addGeo(body.toGeometry(), new THREE.Matrix4());
   // 등지느러미: 바깥 등줄기에서 뒤로 휘며 솟는 불꽃 뿔 다섯 개
+  const pts = s.getPoints(24);
+  const outer = (y) => { let hi = -9; for (const q of pts) if (Math.abs(q.y - y) < 0.1) hi = Math.max(hi, q.x); return hi + 0.09 * Math.sin((y / 1.74) * Math.PI) + 0.05 * Math.sin((y / 1.74) * Math.PI * 2); };
   for (let i = 0; i < (lo ? 0 : 5); i++) {
-    const y0 = 0.3 + i * 0.3, x0 = edge(y0)[1] - 0.02;
+    const y0 = 0.3 + i * 0.3, x0 = outer(y0) - 0.04;
     tube(m, [[x0, y0, 0], [x0 + 0.12, y0 + 0.14, 0], [x0 + 0.22, y0 + 0.34, 0], [x0 + 0.2, y0 + 0.55, 0]], 0.09 - i * 0.008, lite, { taper: 0.9, n: 6 });
   }
   // 용 머리: 목 위에 얹고 안쪽(-x)으로 숙여 입을 벌린다
@@ -234,12 +300,12 @@ export function japsangGeo(kind = 0, lo = false) {
   for (let i = 1; i < P.length; i++) s.lineTo(P[i][0], P[i][1]);
   const depth = 0.13;
   const body = [0.05, 0.047, 0.043], cap = [0.022, 0.022, 0.026], base = [0.035, 0.037, 0.042];
-  const g = extrudeProfile(s, depth, 0.014, (x, y) => (y < 0.07 ? base : y > 0.66 ? cap : body), lo);
+  const g = extrudeProfile(s, depth, lo ? 0.014 : 0.027, (x, y) => (y < 0.07 ? base : y > 0.66 ? cap : body), lo);   // 모서리를 크게 깎아 쿠키 틀 같은 직각 단면을 없앤다는 뜻
   const m = new Mesh3();
   m.addGeo(g, new THREE.Matrix4());
   const wood0 = [0.07, 0.04, 0.025];
   const face = [0.1, 0.085, 0.07], eye = [0.012, 0.012, 0.012], white = [0.22, 0.2, 0.17], lip = [0.16, 0.03, 0.025];
-  const zf = depth / 2 + 0.014;          // 얼굴 앞면
+  const zf = depth / 2 + 0.027 + 0.032;   // 얼굴 앞면 (불룩한 얼굴판 위)
   if (lo) {
     // 멀리서는 윤곽 압출 + 막대 하나만 (얼굴 · 손 · 장신구는 생략)
     if (kind === 0) part(m, new THREE.CylinderGeometry(0.014, 0.014, 0.62, 4), place(0.235, 0.36, 0.115), wood0);
@@ -247,6 +313,8 @@ export function japsangGeo(kind = 0, lo = false) {
   }
   part(m, new THREE.SphereGeometry(0.075, 7, 5), place(0, 0.3, 0.06, 0, 0, 0, 1, 1.1, 0.8), body);                    // 배
   part(m, new THREE.BoxGeometry(0.3, 0.025, 0.02), place(0, 0.4, 0.08), [0.06, 0.04, 0.03]);                           // 가슴 띠
+  part(m, new THREE.SphereGeometry(1, 10, 8), place(0, 0.6, 0.045, 0, 0, 0, 0.1, 0.115, 0.075), face);                // 불룩한 얼굴판 (이목구비가 판 위에 솟는다는 뜻)
+  part(m, new THREE.SphereGeometry(1, 8, 6), place(0, 0.5, 0.05, 0, 0, 0, 0.1, 0.045, 0.06), face);                  // 턱
   for (const sx of [-1, 1]) {
     part(m, new THREE.SphereGeometry(0.065, 6, 5), place(sx * 0.12, 0.14, 0.07), body);                                // 무릎
     part(m, new THREE.SphereGeometry(0.026, 7, 6), place(sx * 0.047, 0.605, zf, 0, 0, 0, 1, 0.8, 0.5), white);        // 눈
@@ -317,7 +385,7 @@ export function buildRidges(S, M, { top = true, jab = 7, seed = 1 } = {}) {
   for (const [hi, dist] of [[true, 0], [false, 45]]) {
     const { d, w } = tubes(hi);
     const g = new THREE.Group();
-    for (const [mesh, mat] of [[d, roofClay({ double: true, seams: true })], [w, M.yangseong]]) {
+    for (const [mesh, mat] of [[d, roofClay({ double: true, seams: true })], [w, roofPlaster()]]) {
       const geo = mesh.toGeometry();
       if (!geo) continue;
       const me = new THREE.Mesh(geo, mat);

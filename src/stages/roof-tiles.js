@@ -46,7 +46,7 @@ export function tilePairGeo(detail = 2) {
   }
 
   // 수키와: 엎어 놓은 반원통. 처마 쪽이 굵고 윗끝이 가늘어 윗줄 수키와 속으로 들어간다는 뜻
-  const nA = detail >= 2 ? 6 : 2;
+  const nA = detail >= 2 ? 8 : 2;      // 수키와 끝 단면이 가까이서 각지지 않게 8조각이라는 뜻
   const zLo = L / 2 + 0.05, zHi = -L / 2 - 0.09;
   const cx = w / 2;
   const rings = [];
@@ -91,7 +91,7 @@ export function sumaksaeGeo(simple = false) {
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; m.tri(A[i], A[j], B[i]); m.tri(A[j], B[j], B[i]); }
   };
   // 뒤쪽 수키와 몸통
-  const nA = simple ? 2 : 6, len = 0.2;
+  const nA = simple ? 2 : 8, len = 0.2;
   const ring = (z, r) => { const out = []; for (let k = 0; k <= nA; k++) { const a = (k / nA) * Math.PI; out.push(m.v(Math.cos(a) * r, Math.sin(a) * r * 0.92, z, white, 0.55 + 0.45 * Math.sin(a))); } return out; };
   const a0 = ring(-len, R_SU * 0.9), a1 = ring(0, R_SU);
   for (let k = 0; k < nA; k++) { m.tri(a0[k], a0[k + 1], a1[k]); m.tri(a0[k + 1], a1[k + 1], a1[k]); }
@@ -239,7 +239,8 @@ export function buildTiles(S, M, { seed = 1, reach = 1e9, chunk = 12, nearDist =
       for (let guard = 0; guard < 400; guard++, row++) {
         // 경계 검사: 앞면은 합각 벽·추녀마루 안쪽, 옆면은 추녀마루 안쪽
         const limit = front ? S.xbAt(t) : S.zhAt(t);
-        if (abs(xc) + PW / 2 > limit + 0.02) { stepTo(TL); walked += TL; if (front ? t < ridgeGap : t < S.rl + 0.1) break; if (arc + walked > reach) break; continue; }
+        if (abs(xc) - PW / 2 > limit + 0.02) {   // 안쪽 모서리가 마루 밖으로 나가면 빼고, 걸치기만 하면 깐다(마루 덮개 밑으로 들어가 삼각 틈이 안 남는다는 뜻)
+          stepTo(TL); walked += TL; if (front ? t < ridgeGap : t < S.rl + 0.1) break; if (arc + walked > reach) break; continue; }
         if (front ? t < ridgeGap : t < S.rl + 0.14) break;
         if (arc + walked > reach) break;
         const gx = front ? xc : s * t, gz = front ? s * t : xc;
@@ -247,8 +248,8 @@ export function buildTiles(S, M, { seed = 1, reach = 1e9, chunk = 12, nearDist =
         const h = hash2(ci, row, seed), h2 = hash2(ci + 7, row + 3, seed + 1), h3 = hash2(ci + 19, row + 11, seed + 2);
         // 줄마다 높이·기울기 변주, 깨진 기와는 한쪽이 처진다
         const broken = h2 > 0.992;
-        const pitch = (h - 0.5) * 0.05 + (broken ? 0.18 * (h3 - 0.5) * 6 : 0);
-        const yaw = (h2 - 0.5) * 0.05 + (broken ? 0.12 : 0);
+        const pitch = (h - 0.5) * 0.05 + (broken ? 0.06 * (h3 - 0.5) * 6 : 0);
+        const yaw = (h2 - 0.5) * 0.05 + (broken ? 0.05 : 0);
         const lift = (h3 - 0.5) * 0.012 - (broken ? 0.012 : 0);
         const Zr = _Zr.copy(fr.Z).multiplyScalar(Math.cos(pitch)).addScaledVector(fr.Y, Math.sin(pitch));
         const Yr = _Yr.copy(fr.Y).multiplyScalar(Math.cos(pitch)).addScaledVector(fr.Z, -Math.sin(pitch));

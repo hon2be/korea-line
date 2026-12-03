@@ -12,10 +12,11 @@ const B_W = 0.14;      // 부연 한 변
 const TIP_IN = 0.62;   // 서까래 끝이 처마선에서 안쪽으로 물러선 거리(그만큼 부연이 더 나온다는 뜻)
 
 /** 서까래 한 줄: 길이 1(z -0.5~0.5), 뿌리 쪽이 어둡고 끝이 밝다는 뜻. simple 이면 멀리서 보는 네모 막대 */
-function rafterGeo(simple = false) {
+function rafterGeo(simple = false, red = false) {
   const m = new Mesh3();
   const n = simple ? 4 : 12;
-  const white = [0.03, 0.115, 0.085];   // 뇌록 녹색. 서까래마다 밝기만 인스턴스 색으로 바꾼다는 뜻
+  // 뇌록 녹색. 붉게 칠한 서까래는 몸통을 아예 붉게 따로 만든다는 뜻 (예전엔 인스턴스 색을 4배 곱해서 끝 원판이 형광으로 번쩍였다)
+  const white = red ? [0.2, 0.025, 0.02] : [0.03, 0.115, 0.085];
   const rings = [];
   for (const [z, k] of [[-0.5, 0.35], [0.5, 1]]) {
     const ring = [];
@@ -135,7 +136,7 @@ function beamMat(arr, i, a, b, ext = 0, sx = 1, sy = 1, up = UPW) {
 export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
   const group = new THREE.Group();
   group.name = 'eave';
-  const raf = [], buy = [];
+  const raf = [], rafRed = [], buy = [];
   const addRafter = (a, b, hRaf, key) => {
     const arr = new Float32Array(16);
     const { dir } = beamMat(arr, 0, a, b, 0.0, 1, 1);
@@ -143,7 +144,7 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
     // 서까래 색: 녹색 바탕에 밝기만 조금씩 달라지고 가끔 붉게 칠한 것이 섞인다는 뜻 (인스턴스 색 곱)
     const f = 0.85 + 0.3 * hRaf;
     const red = h > 0.86;
-    raf.push({ mat: arr, col: red ? [f * 4.2, f * 0.42, f * 0.4] : [f, f * (h > 0.43 ? 1.12 : 0.95), f], x: _m.x, y: _m.y, z: _m.z });
+    (red ? rafRed : raf).push({ mat: arr, col: red ? [f, f, f] : [f, f * (h > 0.43 ? 1.12 : 0.95), f], x: _m.x, y: _m.y, z: _m.z });
     return { dir };
   };
   const addBuyeon = (a, b, key) => {
@@ -200,9 +201,10 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
 
   // 서까래 줄은 가까이서만 둥근 단면, 멀면 네모 막대로 줄인다는 뜻 (끝 원판·끝판은 같은 지오메트리에 붙여 그리기 호출을 줄인다)
   const lv = (near, far) => [{ geo: near, dist: 0 }, { geo: far, dist: 40 }];
-  const rafFull = (simple) => merged([[rafterGeo(simple), 0], [maguriGeo(simple), 0.5]]);
+  const rafFull = (simple, red = false) => merged([[rafterGeo(simple, red), 0], [maguriGeo(simple), 0.5]]);
   const buyFull = (simple) => merged([[buyeonGeo(simple), 0], [buyeonTipGeo(), 0.5]]);
   group.add(chunkedLod(raf, lv(rafFull(false), rafFull(true)), M.vcol, { chunk: 40 }));
+  if (rafRed.length) group.add(chunkedLod(rafRed, lv(rafFull(false, true), rafFull(true, true)), M.vcol, { chunk: 40 }));
   group.add(chunkedLod(buy, lv(buyFull(false), buyFull(true)), M.vcol, { chunk: 40 }));
 
   // 추녀(모서리 대각 큰 보)와 그 위 사래, 처마선을 따라 도는 평고대
@@ -220,11 +222,11 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
     for (const sz of [1, -1]) {
       const pts = [], pts2 = [];
       const n = 16;
-      for (let i = 0; i <= n; i++) pts.push(crease(t0 + (-0.6 - t0) * (i / n), -DEPTH.hip)(sx, sz));
+      for (let i = 0; i <= n; i++) pts.push(crease(t0 + (-0.3 - t0) * (i / n), -DEPTH.hip)(sx, sz));   // 추녀 끝도 용두 밑까지만 내민다는 뜻
       // 추녀: 위가 약간 좁은 큰 네모 보
       sweep(wood, pts, rrect(0, -0.17, 0.34, 0.34, 0.04, 2), [1, 1, 1], { caps: true });
       const t1 = 2.0;
-      for (let i = 0; i <= 10; i++) pts2.push(crease(t1 + (-0.7 - t1) * (i / 10), -DEPTH.sarae)(sx, sz));
+      for (let i = 0; i <= 10; i++) pts2.push(crease(t1 + (-0.2 - t1) * (i / 10), -DEPTH.sarae)(sx, sz));   // 사래는 용두 밑에서 끝난다는 뜻 (앞으로 삐져나와 빨간 네모 입처럼 보이던 것을 줄였다)
       sweep(wood, pts2, rrect(0, -0.09, 0.22, 0.18, 0.03, 2), [1, 1, 1], { caps: false });
       // 사래 머리: 끝을 막는 붉은 마구리 판에 청록 띠가 겹겹이 두른다는 뜻
       const tip = pts2[pts2.length - 1], pre = pts2[pts2.length - 2];
@@ -269,6 +271,6 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
   };
   add(wood, M.woodBeam);
   add(dark, M.vcol);
-  group.userData.counts = { rafters: raf.length, buyeon: buy.length };
+  group.userData.counts = { rafters: raf.length + rafRed.length, buyeon: buy.length };
   return group;
 }

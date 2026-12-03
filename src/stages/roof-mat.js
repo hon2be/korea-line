@@ -16,7 +16,7 @@ const cache = new Map();
 export function roofClay({ double = false, seams = false } = {}) {
   const key = `${double}|${seams}`;
   if (cache.has(key)) return cache.get(key);
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
   const p = positionGeometry;
   const mpp = fwidth(p.x).add(fwidth(p.y)).add(fwidth(p.z));            // 픽셀 하나가 덮는 길이(m)
   const grainOn = float(1).sub(smoothstep(0.0035, 0.011, mpp));          // 잔 알갱이는 가까울 때만
@@ -45,5 +45,28 @@ export function roofClay({ double = false, seams = false } = {}) {
   m.colorNode = tone;
   m.normalNode = bumpNormal(relief);
   cache.set(key, m);
+  return m;
+}
+
+let plaster = null;
+/**
+ * 적새 흰 양성바름(회반죽) 재질. 월드 평면 노이즈 대신 부재 자기 좌표의 3차원 노이즈를 쓰고,
+ * 잔 알갱이 요철은 픽셀당 길이로 거리 페이드한다는 뜻 (예전 재질은 2m 에서 바늘 알갱이 노이즈로 보였다)
+ */
+export function roofPlaster() {
+  if (plaster) return plaster;
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 });
+  const p = positionGeometry;
+  const mpp = fwidth(p.x).add(fwidth(p.y)).add(fwidth(p.z));
+  const grainOn = float(1).sub(smoothstep(0.004, 0.012, mpp));
+  const softOn = float(1).sub(smoothstep(0.03, 0.09, mpp));
+  const big = mx_noise_float(p.mul(1.7));
+  const mid = mx_noise_float(p.mul(14.0).add(vec3(2.3, 7.1, 4.4)));
+  const fine = mx_noise_float(p.mul(48.0));
+  let tone = vec3(0.87, 0.85, 0.79).mul(float(1).add(big.mul(0.1).mul(softOn)).add(mid.mul(0.05).mul(softOn)).add(fine.mul(0.03).mul(grainOn)));
+  tone = tone.mul(float(1).sub(smoothstep(0.55, 0.9, big).mul(0.22)));   // 군데군데 그을린 얼룩
+  m.colorNode = tone.mul(vertexColor());
+  m.normalNode = bumpNormal(fine.mul(0.0006).mul(grainOn).add(mid.mul(0.0016).mul(softOn)));
+  plaster = m;
   return m;
 }
