@@ -264,7 +264,7 @@ if (!libFiles.length) {
     };
     const usedNow = {};
     for (const m of idx.matchAll(/import\s+\*\s+as\s+(\w+)\s+from\s+'\.\/([^']+)'/g)) {
-      const no = order.indexOf(m[1].toLowerCase()) + 1;
+      const no = order.map((id) => id.replace(/-/g, '')).indexOf(m[1].toLowerCase()) + 1;   // 명소 id 의 하이픈은 식별자에 못 쓰니 빼고 비교한다는 뜻
       if (!no) continue;
       for (const f of reach(`src/stages/${m[2]}`)) {
         const part = Object.entries(all).find(([, p]) => `src/library/${p.path}` === f);

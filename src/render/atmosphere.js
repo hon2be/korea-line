@@ -51,10 +51,15 @@ export function createAtmosphere({ renderer, scene, textures }) {
     bounce: g(new THREE.Color()),                 // warm light thrown back by the sunlit country (shadow fill)
     groundFill: g(1),                             // share of the sky light that reaches ground and crop
     lamps: g(0),                                  // 0 in daylight → 1 when lamps and windows are lit
+    ridgeScale: g(1),                             // 명소가 하늘에 그린 먼 능선의 키 배율(1 이면 그대로)
     hazeScale: g(1),                              // interiors and tunnels dim the haze
   };
 
   const sunFlat = u.sunFlat;
+
+  // 명소가 박무층의 바닥 높이·두께·진하기를 바꾸는 자리라는 뜻. 안 정하면 근정전 기본값 (바닥 -30m, 두께 19m, 시간대 값 그대로)
+  const mist = { scale: 1, fog: 1 };
+  const MIST_DEFAULT = { valleyBase: -30, valleyFalloff: 1 / 19, valleyScale: 1, fogScale: 1, ridgeScale: 1 };
 
   /** Colour of the air looking along rd: what distant things fade into. */
   const hazeColor = Fn(([rd]) => {
@@ -360,8 +365,8 @@ export function createAtmosphere({ renderer, scene, textures }) {
     u.glowStrength.value = p.glow;
     u.fogSun.value.copy(p.fogSun);
     u.fogAway.value.copy(p.fogAway);
-    u.fogDensity.value = p.fogDensity;
-    u.valleyDensity.value = p.valleyDensity;
+    u.fogDensity.value = p.fogDensity * mist.fog;   // 명소가 맑은 겨울 공기처럼 먼 안개를 옅게 할 때 곱한다는 뜻
+    u.valleyDensity.value = p.valleyDensity * mist.scale;   // 명소 박무 배율은 시간대·날씨 값 위에 곱한다는 뜻
     u.cloudLit.value.copy(p.cloudLit);
     u.cloudShade.value.copy(p.cloudShade);
     u.cloudAmount.value = p.cloudAmount;
@@ -375,6 +380,15 @@ export function createAtmosphere({ renderer, scene, textures }) {
 
   return {
     uniforms: u,
+    /** 명소가 박무층을 덮어쓴다는 뜻. { valleyBase(m), valleyFalloff(1/m), valleyScale, fogScale(먼 안개 배율), ridgeScale(하늘 능선 키 배율) } 중 준 것만 바꾸고, null 이면 기본값으로 되돌린다 */
+    setHaze(h) {
+      const v = { ...MIST_DEFAULT, ...(h ?? {}) };
+      u.valleyBase.value = v.valleyBase;
+      u.valleyFalloff.value = v.valleyFalloff;
+      mist.scale = v.valleyScale;
+      mist.fog = v.fogScale;
+      u.ridgeScale.value = v.ridgeScale;
+    },
     hazeColor,
     aerialAt,
     skyReflect,

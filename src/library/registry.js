@@ -8,7 +8,7 @@ export const PARTS = {
     path: 'nature/tree-pine.js',
     exports: ['pineModel'],
     load: () => import('./nature/tree-pine.js'),
-    usedBy: [1],
+    usedBy: [1, 2],
     // 지금 입력은 (seed, lod) 뿐이다. 높이(10~13m)·굽음(±1.6)·가지 뭉치 수는 시드와 LOD 로 정해진다
     params: { seed: 'int', lod: [0, 1, 2] },
     lod: { near: { level: 2, maxDist: 112 }, mid: { level: 1, maxDist: 320 }, far: { level: 0 } },
@@ -21,13 +21,28 @@ export const PARTS = {
     path: 'nature/tree-broadleaf.js',
     exports: ['broadleafModel'],
     load: () => import('./nature/tree-broadleaf.js'),
-    usedBy: [1],
-    params: { seed: 'int', lod: [0, 1, 2], spread: [8, 16], trunkH: [3, 6], blobs: [10, 20], tone: 'color', smooth: 'bool' },
+    usedBy: [1, 2],
+    // leafless 가 true 면 잎 진 겨울 나무(굵은 줄기 + 큰 가지 + 잔가지 부채). 안 주면 잎 달린 모양 그대로(해시 동일 확인)
+    params: { seed: 'int', lod: [0, 1, 2], spread: [8, 16], trunkH: [3, 6], blobs: [10, 20], tone: 'color', leafless: 'bool', smooth: 'bool' },
     lod: { near: { level: 2, maxDist: 112 }, mid: { level: 1, maxDist: 320 }, far: { level: 0 } },
     instancing: 'instanced',
     requires: ['material/foliage-bark'],
     // 느티 설정(spread 14 · blobs 18) 기준. 회화(spread 10 · blobs 14)는 near 2352 · mid 452 · far 96
     tris: { near: 2940, mid: 556, far: 116 },
+  },
+  'city-skyline-blocks': {
+    category: 'structure', kind: 'geometry', name: '도시 원경 (건물 블록 · 도시 바닥 · 강 띠, 야간 창불빛)',
+    path: 'structure/city-skyline-blocks.js',
+    exports: ['cityBlocksLayout', 'cityBlockGeometry', 'cityGroundGeometry', 'riverBandGeometry'],
+    load: () => import('./structure/city-skyline-blocks.js'),
+    usedBy: [2],
+    // 번화가표(zones)·거리 띠(bands)·땅 높이 함수를 받아 건물 배치(행렬·색·폭높이깊이씨앗)를 돌려준다. 건물은 인스턴스, 창·야간 불빛은 재질이 그린다
+    params: { seed: 'int', bands: '[{from,to,cell}]', zones: '[{x,z,r,dens,h,max,yaw,glass}]', base: '{dens,h,decay}', groundAt: 'fn', allow: 'fn', sectors: 'int' },
+    lod: { near: { maxDist: 260 }, mid: {}, far: {} },
+    instancing: 'instanced',
+    requires: ['material/city-night'],
+    // 건물 하나가 10삼각형(밑면 없는 상자). 장면 하나에 2만~3만 채
+    tris: { block: 10, ground: 43000, river: 950 },
   },
   'statue-seosu': {
     category: 'structure', kind: 'model', name: '서수상 (블렌더 모델, 해치·말·이리 3종)',
@@ -116,7 +131,7 @@ export const MATERIALS = {
     path: 'material/foliage-bark.js',
     exports: ['treeMaterial'],
     load: () => import('./material/foliage-bark.js'),
-    usedBy: [1],
+    usedBy: [1, 2],
     requires: ['texture:noise'],
   },
   'seosu-granite': {
@@ -134,5 +149,14 @@ export const MATERIALS = {
     load: () => import('./material/ornament-clay.js'),
     usedBy: [1],
     requires: [],
+  },
+  'city-night': {
+    category: 'material', kind: 'material', name: '도시 원경 재질 (건물 창 · 도시 바닥 가로등 줄 · 한강 하늘 반사)',
+    path: 'material/city-night.js',
+    exports: ['cityBlockMaterial', 'cityGroundMaterial', 'riverBandMaterial'],
+    load: () => import('./material/city-night.js'),
+    usedBy: [2],
+    // 밤 불빛은 대기의 lamps 값(시계가 정한다)에 묶여 있다. 강 재질은 atmosphere.skyReflect 를 받는다
+    requires: ['texture:noise', 'render/haze-link'],
   },
 };

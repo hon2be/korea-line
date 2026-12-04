@@ -16,6 +16,8 @@ const cosD = (a) => Math.cos(a * RAD);
 
 /** 경복궁 근정전 위경도. 동경이 +, 북위가 + 라는 뜻 */
 export const GYEONGBOKGUNG = { lat: 37.5796, lon: 126.977 };
+/** 명소가 천체에 넘기는 자리. northBearingDeg 는 건물 -z 쪽이 가리키는 진방위(도)라는 뜻 (근정전은 남향 정면이라 0) */
+export const DEFAULT_PLACE = { ...GYEONGBOKGUNG, northBearingDeg: 0 };
 /** 한국시 = UTC+9, 일광절약시간 없음 */
 export const KST_OFFSET_H = 9;
 /** 2026년 무렵 ΔT(TT−UT) 약 69초. 해는 영향 없고 달은 0.01도쯤이라 상수로 둔다는 뜻 */

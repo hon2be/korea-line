@@ -78,7 +78,7 @@ async function boot() {
   // 물리(Rapier)는 기본 켬. physics=0 이면 월드를 아예 안 만든다는 뜻
   const physics = params.get('physics') === '0' ? null : await createPhysics();
 
-  const cameraman = createCameraman({ camera });
+  const cameraman = createCameraman({ camera, onFocus: post.setFocus });   // 샷마다 초점 거리를 DoF 에 넘긴다는 뜻
   const noUi = params.get('hud') === '0';
   document.body.classList.toggle('no-ui', noUi);
 
@@ -101,6 +101,9 @@ async function boot() {
     // 이전 명소를 먼저 치우고(물 버퍼 포함) 물리 월드를 비운 뒤에 새 명소를 세운다는 뜻
     if (state.current) { scene.remove(state.current.root); state.current.dispose?.(); disposeTree(state.current.root); state.current = null; }
     physics?.reset();
+    // 천체 자리(위경도·정면 방위)와 박무층은 명소가 정한다. 안 정한 명소는 근정전 기본값이라는 뜻
+    tod.setPlace(meta.sky ?? null);
+    atmosphere.setHaze(meta.haze ?? null);
     const built = meta.build({ textures, renderer, atmosphere, physics });
     state.current = built;
     scene.add(built.root);
@@ -109,6 +112,7 @@ async function boot() {
     state.envDirty = true;
     atmosphere.apply(tod.params);
     lighting.apply(tod.params);
+    lighting.setShadow(built.shadow);   // 명소가 안 줘도 불러야 이전 명소의 그림자 범위가 안 남는다는 뜻
     cameraman.setFocus(built.focus, shot);
     weather.stageChanged();   // 새 장면 재질에도 젖음을 입힌다는 뜻
     lighting.cameraChanged();
@@ -195,7 +199,7 @@ async function boot() {
   setTimeout(() => loader.done(), 350);
 
   // 캡쳐·점검용 손잡이라는 뜻
-  window.__korea = { state, cameraman, tod, weather, enterStage, scene, camera, renderer, physics };
+  window.__korea = { state, cameraman, tod, weather, enterStage, scene, camera, renderer, physics, lighting, post };
 }
 
 boot().catch((error) => {

@@ -1,6 +1,7 @@
 // 20곳 명소 목록. done 이 true 인 곳만 만든 명소이고, 나머지는 임시 장면으로 열린다는 뜻
 // time 은 시간대 곡선 위치 (0 황금빛 오후 → 0.46 해 질 녘 → 0.78 황혼 → 1 푸른 시간)
 import * as geunjeongjeon from './geunjeongjeon.js';
+import * as nseoultower from './nseoul-tower.js';
 import { buildPlaceholder } from './placeholder.js';
 
 // 임시 장면은 자기 자신(meta)과 번호를 넘겨서 짓는다는 뜻
@@ -16,7 +17,8 @@ const SEA_Z = 276, SEA_TURN = Math.PI;
 
 const defs = [
   { id: 'geunjeongjeon', name: '경복궁 근정전', place: '서울 종로구', time: 0.06, done: true, build: geunjeongjeon.build },
-  ['nseoul-tower', 'N서울타워', '서울 용산구 남산'],
+  // 뼈대만 있고 타워·팔각정·플라자는 아직이라 done 은 false. sky 는 천체 자리, haze 는 박무층 설정이라는 뜻
+  { id: 'nseoul-tower', name: 'N서울타워', place: '서울 용산구 남산', time: 0.46, done: false, water: null, build: nseoultower.build, sky: nseoultower.SKY, haze: nseoultower.HAZE },
   ['suwon-hwaseong', '수원 화성', '경기 수원시'],
   ['namiseom', '남이섬 메타세쿼이아길', '강원 춘천시'],
   ['ulsanbawi', '설악산 울산바위', '강원 속초시'],

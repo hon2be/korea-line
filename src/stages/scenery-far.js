@@ -14,12 +14,14 @@ const PINE = new THREE.Color(0x2c4a37);     // 소나무 숲은 어두운 청록
 const OAK = new THREE.Color(0x586a3b);      // 참나무·활엽수는 누런 올리브라는 뜻
 const AUTUMN = new THREE.Color(0x77603a);   // 단풍 든 자리는 갈색이라는 뜻
 const GRANITE = new THREE.Color(0x948f85);  // 화강암은 밝은 회색이라는 뜻
+/** 산 색 한 벌. 명소가 안 주면 위 기본색(여름 숲)이라는 뜻 */
+export const FOREST_PALETTE = { pine: PINE, oak: OAK, autumn: AUTUMN, granite: GRANITE };
 
 /**
  * 격자 지형 하나를 만든다. sample(i,j) 는 [x,z,높이] 를 돌려준다는 뜻.
  * 높이와 경사로 바위를 정하고, 숲 자리만 꼭대기를 들쭉날쭉하게 깎아 소나무 톱니 실루엣을 낸다
  */
-function terrain({ nx, nz, wrap = false, sample, relief, rock, seed, tooth, material, maxSlope = 1.0 }) {
+export function terrain({ nx, nz, wrap = false, sample, relief, rock, seed, tooth, material, maxSlope = 1.0, palette = FOREST_PALETTE }) {
   const cols = wrap ? nx : nx + 1;
   const count = cols * (nz + 1);
   const pos = new Float32Array(count * 3);
@@ -77,11 +79,11 @@ function terrain({ nx, nz, wrap = false, sample, relief, rock, seed, tooth, mate
     const grain = fbm(x * 0.05, z * 0.05, 2);
     // 높은 곳과 가파른 곳일수록 바위가 드러난다는 뜻
     const rockAmt = rock * Math.min(1, SMOOTH(0.86, 1.12, rel[v] + patch * 0.28 + grain * 0.08) * 0.8 + SMOOTH(0.3, 0.6, slope + grain * 0.05) * 0.6);
-    tmp.copy(PINE).lerp(OAK, SMOOTH(-0.15, 0.3, patch));
-    tmp.lerp(AUTUMN, SMOOTH(0.1, 0.5, fbm(x * 0.012 - 9, z * 0.012 + 4, 2)) * 0.3);
+    tmp.copy(palette.pine).lerp(palette.oak, SMOOTH(-0.15, 0.3, patch));
+    tmp.lerp(palette.autumn, SMOOTH(0.1, 0.5, fbm(x * 0.012 - 9, z * 0.012 + 4, 2)) * 0.3);
     const speck = 0.8 + rand() * 0.4;
     tmp.multiplyScalar(speck);
-    tmp.lerp(GRANITE, rockAmt);
+    tmp.lerp(palette.granite, rockAmt);
     col[v * 3] = tmp.r; col[v * 3 + 1] = tmp.g; col[v * 3 + 2] = tmp.b;
     forestAt[v] = 1 - rockAmt;
   }
@@ -110,7 +112,7 @@ function terrain({ nx, nz, wrap = false, sample, relief, rock, seed, tooth, mate
  * 멀리 있는 산에 쓰는 재질: 정점색에 나무 한 그루·숲 덩어리 무늬를 곱하되 거리에 따라 잔무늬를 지운다는 뜻.
  * haze 는 이 산이 기본 안개 위에 더 섞을 공기색 비율이라는 뜻
  */
-function farMaterial(textures, { haze }) {
+export function farMaterial(textures, { haze }) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
   const tex = texture(textures.noise);
   const p = positionWorld;
@@ -163,8 +165,8 @@ const MASSIFS = [
   },
 ];
 
-function massif(textures, c) {
-  const nx = Math.min(900, Math.round(c.width / 6)), nz = 40;
+export function massif(textures, c) {
+  const nx = Math.min(900, Math.round(c.width / (c.cell ?? 6))), nz = 40;   // cell 은 가로 칸 크기(m). 안 주면 6m
   const { fbm, ridged } = createNoise(c.seed);
   const dir = new THREE.Vector2(Math.sin((c.az * Math.PI) / 180), -Math.cos((c.az * Math.PI) / 180));
   const side = new THREE.Vector2(-dir.y, dir.x);
@@ -182,11 +184,11 @@ function massif(textures, c) {
     const along = u * c.width;
     return [dir.x * d + side.x * along, dir.y * d + side.y * along, Math.max(0, h) - 2];
   };
-  return terrain({ nx, nz, sample, relief: c.relief, rock: c.rock, seed: c.seed, tooth: c.tooth, material: farMaterial(textures, { haze: c.haze }), maxSlope: 0.95 });
+  return terrain({ nx, nz, sample, relief: c.relief, rock: c.rock, seed: c.seed, tooth: c.tooth, material: farMaterial(textures, { haze: c.haze }), maxSlope: 0.95, palette: c.palette });
 }
 
 /** 지평선을 가리는 숲 구릉 띠. 원을 그리며 둘러 가장 가까운 띠는 낮고 바깥 띠는 높다는 뜻 */
-function hillBelt(textures, { r0, r1, relief, seed, haze, tooth, steps, rings }) {
+export function hillBelt(textures, { r0, r1, relief, seed, haze, tooth, steps, rings }) {
   const { fbm } = createNoise(seed);
   const sample = (i, j) => {
     const a = (i / steps) * Math.PI * 2;

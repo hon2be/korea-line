@@ -43,7 +43,8 @@ export function createFarRidges({ u, textures, sunFlat, hazeColor }) {
     const shape = broad.mul(0.78).add(peaks.mul(peaks).mul(0.22));
     // The ranges step down into a saddle under the sun, so the glow pours through the gap.
     const saddle = float(1).sub(exp(toward.sub(1).mul(16)).mul(0.46));
-    const height = shape.mul(layer.rise).add(layer.base).mul(saddle).toVar();
+    // ridgeScale 은 명소가 하늘에 그린 먼 능선의 키를 줄이는 자리라는 뜻 (1 이면 지금과 같다)
+    const height = shape.mul(layer.rise).add(layer.base).mul(saddle).mul(u.ridgeScale).toVar();
     // Rounded crowns along the nearer crests; sampled in step with the ridge so they travel with it.
     // The mist below is measured from the bare crest, or every tree would draw a streak down through it.
     const serrated = layer.woods

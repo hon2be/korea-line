@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { clamp, lerp, smoothstep } from '../core/math.js';
 import {
-  GYEONGBOKGUNG, kstToUtcMs, utcMsToKst, sunAt, moonAt, skyRotation, worldDirection, moonAgeDays,
+  DEFAULT_PLACE, kstToUtcMs, utcMsToKst, sunAt, moonAt, skyRotation, worldDirection, moonAgeDays,
 } from './celestial.js';
 
 const COLOR_KEYS = [
@@ -148,7 +148,9 @@ export function createTimeOfDay({ date = DEFAULT_DATE, kst = null, track = 0.06,
   const live = liveStartMs !== null && kst === null;
   const state = { ms: 0, startMs: 0, held: 0, date, fixed: kst !== null, live, barAz: 240, barDate: '' };
 
-  const sunAltAt = (ms) => sunAt(ms).alt;
+  // 명소마다 위경도와 정면 방위가 다르다는 뜻. 안 정하면 근정전 값 그대로
+  let place = DEFAULT_PLACE;
+  const sunAltAt = (ms) => sunAt(ms, place.lat, place.lon).alt;
 
   /** 그날 일몰 무렵 방위(도). 구름 띠의 결을 하루 동안 고정하는 데 쓴다는 뜻 */
   function sunsetAzimuth(dateStr) {
@@ -156,7 +158,7 @@ export function createTimeOfDay({ date = DEFAULT_DATE, kst = null, track = 0.06,
     let lo = kstToUtcMs(dateStr, 13), hi = kstToUtcMs(dateStr, 23.9);
     for (let i = 0; i < 28; i++) { const mid = (lo + hi) / 2; if (sunAltAt(mid) > 0) lo = mid; else hi = mid; }
     state.barDate = dateStr;
-    state.barAz = sunAt((lo + hi) / 2).az;
+    state.barAz = sunAt((lo + hi) / 2, place.lat, place.lon).az;
     return state.barAz;
   }
 
@@ -169,7 +171,8 @@ export function createTimeOfDay({ date = DEFAULT_DATE, kst = null, track = 0.06,
 
   function evaluate(ms) {
     const kstNow = utcMsToKst(ms);
-    const sun = sunAt(ms), moon = moonAt(ms);
+    const sun = sunAt(ms, place.lat, place.lon), moon = moonAt(ms, place.lat, place.lon);
+    const nb = place.northBearingDeg;   // 진북이 건물 -z 에서 얼마나 돌았는지라는 뜻
     const elev = sun.alt;
     // --- 해 고도로 키 읽기 ---
     let i = 0;
@@ -182,11 +185,11 @@ export function createTimeOfDay({ date = DEFAULT_DATE, kst = null, track = 0.06,
     for (const name of COLOR_KEYS) params[name].copy(a[name]).lerp(b[name], mixF);
 
     // --- 해와 달의 방향(건물 좌표: 동 +x, 남 +z) ---
-    const sd = worldDirection(sun.az, sun.alt);
+    const sd = worldDirection(sun.az, sun.alt, nb);
     params.sunDirW.set(sd[0], sd[1], sd[2]);
-    const md = worldDirection(moon.az, moon.alt);
+    const md = worldDirection(moon.az, moon.alt, nb);
     params.moonDirW.set(md[0], md[1], md[2]);
-    const sdGeo = worldDirection(sun.az, sun.altGeo);
+    const sdGeo = worldDirection(sun.az, sun.altGeo, nb);
     // 달의 밝은 쪽 = 해 쪽 방향을 달 시선에 수직으로 눌러 편 것
     params.moonBright.set(sdGeo[0], sdGeo[1], sdGeo[2]);
     params.moonBright.addScaledVector(params.moonDirW, -params.moonBright.dot(params.moonDirW));
@@ -240,7 +243,7 @@ export function createTimeOfDay({ date = DEFAULT_DATE, kst = null, track = 0.06,
     // --- 해 방위(수평), 별하늘 회전 ---
     const flat = Math.hypot(sd[0], sd[2]) || 1;
     params.sunFlat.set(sd[0] / flat, sd[2] / flat);
-    const rot = skyRotation(ms);
+    const rot = skyRotation(ms, place.lat, place.lon, nb);
     for (let r = 0; r < 3; r++) params.skyRows[r].set(rot[r][0], rot[r][1], rot[r][2]);
     params.starPhase = ((ms / 1000) % 251.327) * 0.5;   // 별 반짝임. 주기가 맞아서 이음매가 없다는 뜻
 
@@ -248,12 +251,12 @@ export function createTimeOfDay({ date = DEFAULT_DATE, kst = null, track = 0.06,
     const sec = ms / 1000;
     const doy = dayOfYear(kstNow.date);
     const az = 135 - 45 * (1 - Math.cos((2 * Math.PI * (doy - 15)) / 365));   // 겨울 북서풍 → 여름 남서풍 (가정)
-    const low = drift(sec, WIND, az, 21600, 9000, 0.7, 2.1);
+    const low = drift(sec, WIND, az - nb, 21600, 9000, 0.7, 2.1);
     params.cloudShift.set(wrap(-0.115 * low[0], 100), wrap(-0.115 * low[1], 100));
-    const high = drift(sec, WIND * 2.3, 95, 14400, 6300, 2.4, 0.4);
+    const high = drift(sec, WIND * 2.3, 95 - nb, 14400, 6300, 2.4, 0.4);
     params.cloudShiftHigh.set(wrap(-high[0] * 0.032, 10), wrap(-high[1] * 0.115, 10));
-    const bar = drift(sec, WIND * 0.55, az + 12, 18000, 7600, 4.0, 1.3);
-    const bAz = (sunsetAzimuth(kstNow.date) * Math.PI) / 180;
+    const bar = drift(sec, WIND * 0.55, az + 12 - nb, 18000, 7600, 4.0, 1.3);
+    const bAz = ((sunsetAzimuth(kstNow.date) - nb) * Math.PI) / 180;
     const bFlat = [Math.sin(bAz), -Math.cos(bAz)];
     params.barFrame.set(bFlat[0], bFlat[1]);
     const across = bar[0] * bFlat[1] - bar[1] * bFlat[0], along = bar[0] * bFlat[0] + bar[1] * bFlat[1];
@@ -330,8 +333,14 @@ export function createTimeOfDay({ date = DEFAULT_DATE, kst = null, track = 0.06,
     /** 밤이 한참 머문 뒤 다음 컷에서 하루를 되감는다는 뜻 */
     get wantsNewDay() { return this.wantsHold && state.held > HOLD_SECONDS; },
     newDay() { state.ms = state.startMs; state.held = 0; evaluate(state.ms); },
-    sunAt: (ms = state.ms) => sunAt(ms),
-    moonAt: (ms = state.ms) => moonAt(ms),
-    place: GYEONGBOKGUNG,
+    sunAt: (ms = state.ms) => sunAt(ms, place.lat, place.lon),
+    moonAt: (ms = state.ms) => moonAt(ms, place.lat, place.lon),
+    get place() { return place; },
+    /** 명소가 넘긴 { lat, lon, northBearingDeg } 로 천체를 다시 계산한다. 안 주면 근정전 값이라는 뜻 */
+    setPlace(p) {
+      place = p ? { ...DEFAULT_PLACE, ...p } : DEFAULT_PLACE;
+      state.barDate = '';
+      evaluate(state.ms);
+    },
   };
 }
