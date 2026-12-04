@@ -92,6 +92,39 @@ export const KINDS = {
     name: '원경 도시 창불빛·LED(차가운 쪽)', kelvin: 5400,
     glow: { radius: 10, strength: 1.6 }, far: true,
   },
+  // ---- N서울타워가 추가한 종류 (순수 데이터, 세기는 눈대중) ----
+  towerLed: {
+    name: '탑신 경관조명 LED 번짐(색은 선언이 미세먼지 4색 중 하나로 준다)', color: [0.1, 0.4, 1.0],
+    glow: { radius: 38, strength: 0.28 },
+  },
+  lampPlaza: {
+    name: '광장 기둥 가로등(중간 흰색 LED, 바닥에 넓고 옅게 번짐)', kelvin: 4500,
+    glow: { radius: 0.9, strength: 1.0 }, pool: { radius: 12, strength: 0.5 },
+  },
+  lobbyGlow: {
+    name: '유리 로비 창불빛(전구색, 앞 바닥으로 번짐)', kelvin: 3200,
+    glow: { radius: 1.6, strength: 0.8 }, pool: { radius: 20, strength: 0.28 },
+  },
+  aviationRed: {
+    name: '항공장애등(야간 적색 점멸, 맥동으로 흉내)', color: [1.0, 0.08, 0.05],
+    glow: { radius: 2.4, strength: 1.7 }, flicker: { amp: 0.95, k: 6 },
+  },
+  cityNeonPink: {
+    name: '원경 번화가 간판(분홍 네온)', color: [1.0, 0.2, 0.6],
+    glow: { radius: 10, strength: 1.5 }, far: true,
+  },
+  cityNeonTeal: {
+    name: '원경 번화가 간판(청록 LED)', color: [0.1, 0.9, 0.85],
+    glow: { radius: 10, strength: 1.5 }, far: true,
+  },
+  cityCarHead: {
+    name: '원경 도로 차량 전조등 줄(흰색)', kelvin: 5200,
+    glow: { radius: 7, strength: 1.2 }, far: true,
+  },
+  cityCarTail: {
+    name: '원경 도로 차량 후미등 줄(적색)', color: [1.0, 0.1, 0.06],
+    glow: { radius: 7, strength: 1.1 }, far: true,
+  },
   citySkyGlow: {
     name: '도시 불빛이 하늘에 번진 띠', color: [1.0, 0.62, 0.38],
     glow: { radius: 420, strength: 0.3 }, far: true,

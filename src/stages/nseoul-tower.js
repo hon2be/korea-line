@@ -2,11 +2,16 @@
 // 좌표: 타워 자리가 원점, 광장 바닥이 y=0, 북쪽이 +z, 동쪽이 -x (천체에 northBearingDeg=180 을 넘겨서 맞춘다)
 // 만들기 전 조사: build-log/research/02-materials.md · build-log/parts/20-nseoul-plan.md · parts/21-nseoul-terrain-skyline.md
 import * as THREE from 'three/webgpu';
-import { buildSummit, groundAt, plazaQ, PLAZA } from './nseoul-terrain.js';
+import { buildSummit, groundAt, plazaQ, PLAZA, atBearing, basinH, moundH, riverCenterAt, riverDist, RIVER_HALF } from './nseoul-terrain.js';
 import { buildSkyline } from './nseoul-skyline.js';
 import { addTowerBody } from './nseoul-tower-body.js';   // 탑신·드럼·마스트·플라자·KBS 송신탑 (AG-B)
 import { addPavilion } from './nseoul-pavilion.js';   // 남산 팔각정 (AG-F2)
+import { addProps } from './nseoul-props.js';   // 광장 소품: 연석·난간·차단기·석축·벤치·가로등 기둥 (AG-M)
 import { aimUp, focusAt, nearFor, orbit } from '../director/shots.js';
+import { createNight } from '../render/night.js';   // 야경 (AG-S)
+import { connectTowerLed } from '../render/tower-led.js';
+import { cityBlockMaterial } from '../library/material/city-night.js';
+import { NIGHT_LIGHTS, CITY_WINDOW_HUES } from './nseoul-tower-night.js';
 
 /** 천체에 넘길 자리. 위경도는 위키 좌표(OSM 타워 건물 중심과 약 8m 차이, 탑신 축은 ±15m), 정면(+z)이 진북이라 180 */
 export const SKY = { lat: 37.551216, lon: 126.988276, northBearingDeg: 180 };
@@ -49,12 +54,24 @@ export function build({ textures, atmosphere, physics }) {
   parts.tower.name = 'part-tower'; parts.plaza.name = 'part-plaza'; parts.pavilion.name = 'part-pavilion'; parts.props.name = 'part-props';
   root.add(parts.tower, parts.plaza, parts.pavilion, parts.props);
   addTowerBody(parts, { textures, atmosphere });   // 숲을 심기 전에 불러서 KBS 자리 보정이 반영되게 한다는 뜻 (AG-B)
+  addProps(parts, { textures, atmosphere });   // 소품도 숲 전에 불러서 숲이 소품 자리를 비키게 한다는 뜻 (AG-M)
 
   const reserved = (x, z) => RESERVED.some((r) => Math.hypot(x - r.x, z - r.z) < r.r);
   const summit = buildSummit({ textures, extraKeepOut: reserved });
   root.add(summit.group);
   const skyline = buildSkyline({ textures, atmosphere });
   root.add(skyline.group);
+
+  // ---------- 밤 (AG-S): 원경 창 색을 다채롭게 바꾸고, 선언한 광원과 탑신 LED 를 얹는다는 뜻 ----------
+  const colorful = cityBlockMaterial({ hues: CITY_WINDOW_HUES, gain: 0.5 });   // 건물 재질은 모든 조각이 하나를 같이 써서 한 번에 갈아 끼운다는 뜻
+  skyline.group.traverse((o) => { if (o.isInstancedMesh && o.material.userData.cityBlock) o.material = colorful; });
+  const night = createNight({ atmosphere });
+  night.addLights(NIGHT_LIGHTS, { lampHeads: parts.propsInfo?.lampHeads, heightAt: (x, z) => groundAt(x, z), atBearing, moundH, riverCenterAt, riverDist, riverHalf: RIVER_HALF });
+  root.add(night.root, night.lights);
+  const led = connectTowerLed(parts.led);
+  parts.tower.add(led.halo);
+  parts.hooks.update.push(() => night.update(), (dt, env) => led.update(dt, env));
+  parts.night = night; parts.towerLed = led;
 
   // 충돌은 광장 바닥 하나만 있으면 된다는 뜻 (타원을 감싸는 상자)
   physics?.addStaticBox({ x: PLAZA.cx, y: -1, z: PLAZA.cz, hx: PLAZA.ax, hy: 1, hz: PLAZA.az });

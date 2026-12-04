@@ -23,7 +23,7 @@ const set = (cat, id, o = {}) => ({
   ao: load(`${cat}/${id}_ao.png`, o),
 });
 
-/** 5종 20장을 한 번에 올린다는 뜻. 장면이 쓰는 건 필요한 것만 꺼내 가면 된다 */
+/** 7종 28장을 한 번에 올린다는 뜻. 장면이 쓰는 건 필요한 것만 꺼내 가면 된다 */
 export function loadTextureAssets() {
   return {
     bakseok: set('stone', 'granite-bakseok'),
@@ -31,5 +31,7 @@ export function loadTextureAssets() {
     column: set('wood', 'wood-column', { wrapV: false }),         // 둘레(u)만 이어진다는 뜻
     roofTile: set('roof', 'roof-tile-gray'),
     plaster: set('plaster', 'plaster-wall'),
+    paver: set('paving', 'paver-brick'),                           // 광장 포장벽돌 (3.2m 한 장)
+    paverBand: set('paving', 'paver-brick-band', { wrapU: false }),   // 줄무늬 띠(폭 1.6m 안 이어짐, 길이로만 이어짐)
   };
 }

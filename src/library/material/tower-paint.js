@@ -42,6 +42,22 @@ export function towerConcrete({ aerialAt = null, aerial = 0.55, tint = [0.86, 0.
 }
 
 /**
+ * 탑신 LED 켜기: 재질에 emissiveNode 를 얹는다는 뜻. 색·켜진 정도·정점 마스크(led 속성)는 호출한 쪽이 노드로 준다.
+ * 아래쪽 투광기가 쏘아 올리는 모양이라 밑이 더 밝고 위로 갈수록 옅어지게 하고(추정), 3m 마디마다 아주 약한 결을 둔다는 뜻
+ */
+export function attachTowerLed(m, { color, amount, mask, dim = null }) {
+  const y = positionGeometry.y;
+  const rise = float(1.0).sub(smoothstep(8.0, 118.0, y).mul(0.45));
+  const grain = float(1).add(mx_noise_float(vec3(y.mul(0.35), positionGeometry.x.mul(0.6), positionGeometry.z.mul(0.6))).mul(0.06));
+  m.emissiveNode = color.mul(rise).mul(grain).mul(amount).mul(mask);
+  // 밤엔 흰 도장이 약한 환경광만 받아도 밝아서 색이 옅어진다. 켜지면 바탕을 어둡게 눌러 색이 깊게 나오게 한다는 뜻
+  if (dim) m.colorNode = m.colorNode.mul(float(1).sub(dim.mul(mask).mul(0.55)));
+  m.userData.ledOn = true;
+  m.needsUpdate = true;
+  return m;
+}
+
+/**
  * 어두운 반사 유리. 색은 정점색(청회색)이고 주변 하늘을 거울처럼 비춘다는 뜻.
  * 밤(lamps)에는 둘레를 cols 칸 × rowH 높이로 나눈 창 칸 중 일부가 따뜻하게 켜진다. 칸 켜짐은 해시라서 같은 시각이면 같은 화면이다
  */

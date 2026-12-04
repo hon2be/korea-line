@@ -35,6 +35,40 @@
       "uv": "그림 한 변 = 돌 한 장 약 1.2m (추정). 돌 한 장마다 UV 0~1 을 펴서 쓰고(박석 한 장 · 월대 모서리 우석 윗면), 가장자리의 줄눈은 이웃 돌과 맞닿는 자리다. 이어붙이는 용도가 아님"
     },
     {
+      "id": "paver-brick",
+      "files": [
+        "paving/paver-brick_albedo.png",
+        "paving/paver-brick_normal.png",
+        "paving/paver-brick_roughness.png",
+        "paving/paver-brick_ao.png"
+      ],
+      "generator": "tools/texgen/recipes/paver.mjs",
+      "seed": 5101,
+      "size": 1024,
+      "width": 1024,
+      "height": 1024,
+      "tiling": true,
+      "texelDensity": "320 px/m",
+      "uv": "그림 한 변 = 월드 3.2m, 사방으로 이어진다. 바닥 면은 u = x/3.2, v = -z/3.2 (CircleGeometry 를 눕힌 바닥의 메시 uv 와 같은 방향이라야 노멀 접선이 맞다). 80cm 구역마다 20x10cm 벽돌이 가로·세로로 번갈아 깔린 바구니짜기라서 그림 안 구역이 4x4 다. 반복이 보이니 재질에서 3.2m 마다 거울 반복과 월드 노이즈 얼룩을 곱한다"
+    },
+    {
+      "id": "paver-brick-band",
+      "files": [
+        "paving/paver-brick-band_albedo.png",
+        "paving/paver-brick-band_normal.png",
+        "paving/paver-brick-band_roughness.png",
+        "paving/paver-brick-band_ao.png"
+      ],
+      "generator": "tools/texgen/recipes/paver.mjs",
+      "seed": 5102,
+      "size": 1024,
+      "width": 512,
+      "height": 1024,
+      "tiling": true,
+      "texelDensity": "320 px/m",
+      "uv": "그림 가로 = 띠 폭 1.6m(안 이어짐, 가운데 1.4m 밝은 회색 벽돌 + 양쪽 진회색 한 줄), 세로 = 길이 3.2m(이어짐). 띠가 월드 남북(z)으로 뻗게 u = (x - 띠 중심)/1.6 + 0.5, v = -z/3.2. 벽돌은 10x20cm 가 길이 방향으로 어긋나 쌓였다"
+    },
+    {
       "id": "plaster-wall",
       "files": [
         "plaster/plaster-wall_albedo.png",

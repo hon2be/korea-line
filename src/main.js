@@ -182,7 +182,8 @@ async function boot() {
     // 수동으로 둘러볼 때만 충돌체를 뚫지 않게 밀어낸다. 감독 모드의 샷은 대본대로라는 뜻
     if (physics && !cameraman.director) physics.pushOut(camera.position, 0.45);
     physics?.step(dt);
-    state.current?.update?.(dt, { director: cameraman.director });
+    // 명소가 점등 시간(탑신 LED 컷오프 같은 것)을 지키도록 한국시와 달을 같이 넘긴다는 뜻
+    state.current?.update?.(dt, { director: cameraman.director, kstHours: tod.kstHours, month: Number(tod.date.slice(5, 7)) });
     atmosphere.apply(tod.params);
     lighting.apply(tod.params);
     renderer.toneMappingExposure = tod.params.exposure;

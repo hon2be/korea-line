@@ -2,6 +2,7 @@
 // 읽기 실패해도 장면이 멈추면 안 돼서, 모델마다 실패하면 undefined 로 두고 호출한 쪽이 옛 코드 모델로 돌아간다는 뜻
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadRoofModels } from './model-assets-roof.js';   // 처마·용마루 모델은 따로 읽는다는 뜻
+import { loadPropModels } from './model-assets-props.js';   // 광장 소품(석축 성돌) 모델도 따로 읽는다는 뜻
 
 // 빌드하면 해시 붙은 경로로 풀리고, 개발 서버에서는 원래 경로 그대로 나온다는 뜻
 const urls = import.meta.glob('../../assets/models/*.glb', { eager: true, query: '?url', import: 'default' });
@@ -100,5 +101,5 @@ async function loadPavilion() {
 /** 모델 묶음을 한 번에 읽는다는 뜻. 새 모델은 여기에 줄을 늘린다 */
 export async function loadModelAssets() {
   const [seosu, yongdu, chidu, japsang, nseoul, pavilion] = await Promise.all([loadSeosu(), loadLods('yongdu', 'yongdu'), loadLods('chidu', 'chidu'), loadJapsang(), loadNseoul(), loadPavilion()]);
-  return { seosu, yongdu, chidu, japsang, nseoul, ...pavilion, ...(await loadRoofModels()) };
+  return { seosu, yongdu, chidu, japsang, nseoul, ...pavilion, ...(await loadRoofModels()), props: await loadPropModels() };
 }

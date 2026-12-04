@@ -123,11 +123,11 @@ export const PARTS = {
     tris: { near: 984, mid: 176 },
   },
   'night-kinds': {
-    category: 'lighting', kind: 'data', name: '야경 광원 종류표 (등롱·횃불·석등·가로등·창불빛·네온·차량·배·원경 도시, 색온도·번짐·깜빡임)',
+    category: 'lighting', kind: 'data', name: '야경 광원 종류표 (등롱·횃불·석등·가로등·창불빛·네온·차량·배·원경 도시·타워 LED·항공장애등, 색온도·번짐·깜빡임)',
     path: 'lighting/night-kinds.js',
     exports: ['KINDS', 'kelvinToSrgb', 'familyOf', 'lightColor', 'flickerAt'],
     load: () => import('./lighting/night-kinds.js'),
-    usedBy: [1],
+    usedBy: [1, 2],
     // 순수 데이터. 명소는 nightLights 선언(src/stages/<id>-night.js)에서 종류 id 를 고르고 근거를 적는다 (R31). 렌더는 src/render/night.js 가 맡는다
     params: { kind: 'KINDS 의 id', kelvin: [1000, 12000], color: 'sRGB[3]', points: '[{x,y,z,s?,seed?,yaw?}] 또는 ({heightAt})=>points' },
     lod: {},
@@ -140,7 +140,7 @@ export const PARTS = {
     path: 'structure/lantern-cheongsa.js',
     exports: ['cheongsaLanternGeo', 'lanternBearerGeo', 'BEARER_HAND'],
     load: () => import('./structure/lantern-cheongsa.js'),
-    usedBy: [1],
+    usedBy: [1, 2],
     params: {},
     lod: {},
     instancing: 'instanced',
@@ -188,6 +188,61 @@ export const PARTS = {
     requires: ['architecture/roof-octagonal', 'material/pavilion-dancheong', 'material/ornament-clay', 'model:pavilion-gongpo', 'model:pavilion-hwaban'],
     tris: null,
   },
+  'railing-pipe': {
+    category: 'structure', kind: 'geometry', name: '금속 파이프 난간 + 접이식 차단기 (기둥 · 가로 파이프 · 노랑검정 사선띠 기둥)',
+    path: 'structure/railing-pipe.js',
+    exports: ['pipePostGeometry', 'pipeRailGeometry', 'foldBarrierGeometry', 'resamplePath', 'pipeRailingPlan', 'buildPipeRailing', 'buildFoldBarriers'],
+    load: () => import('./structure/railing-pipe.js'),
+    usedBy: [2],
+    // 경로(x,z 점열)·기둥 간격·높이·가로 파이프 높이 목록·땅 높이 함수를 받아 기둥·파이프 자리를 계산하고 InstancedMesh 둘로 찍는다. 사선띠는 재질이 그린다. 순천만 데크·보성 전망대 난간과 공통 후보
+    params: { path: '[[x,z]]', closed: 'bool', gap: [1.5, 3], height: [0.9, 1.2], railHeights: 'float[]', groundAt: 'fn', seed: 'int' },
+    lod: {},
+    instancing: 'instanced',
+    requires: ['material/props-paint'],
+    // 기둥 하나 약 70 · 가로 파이프 한 줄 12 · 차단기 한 틀 약 330
+    tris: { post: 70, rail: 12, barrier: 330 },
+  },
+  'wall-stone-dry': {
+    category: 'structure', kind: 'model', name: '낮은 석축·돌담 (성돌 줄 쌓기 · 속채움 · 꼭대기 여장, 블렌더 성돌)',
+    path: 'structure/wall-stone-dry.js',
+    exports: ['wallStonePlan', 'wallCoreGeometry', 'buildWallStone'],
+    load: () => import('./structure/wall-stone-dry.js'),
+    usedBy: [2],
+    // 경로·높이·두께·돌 길이·정연한 정도(regular)·안쪽 기울임(batter)·여장·땅 높이를 받는 순수 계산(plan) + 구간별 LOD InstancedMesh. 돌 한 장은 tools/blender/wall_stone.py(시드 7, 3종). 모델이 안 읽히면 상자 돌로 대신. 수원 화성 wall-fortress 가 같은 쌓기를 쓸 수 있다
+    params: { path: '[[x,z]]', height: [0.6, 3], thick: [0.5, 1.5], stoneLen: '[min,max]', regular: [0, 1], batter: 'float', merlon: '{pitch,w,h}|null', baseY: 'fn', seed: 'int' },
+    lod: { near: { maxDist: 24 }, far: {} },
+    instancing: 'instanced',
+    requires: ['material/props-paint', 'model:wall-stone'],
+    // 돌 한 장 상세 104 · 단순 44. 벽 1m 길이에 양면 4줄이면 돌 약 17장
+    tris: { near: 104, far: 44 },
+  },
+  'park-furniture': {
+    category: 'structure', kind: 'geometry', name: '공원 소품 (벤치 · 가로등 기둥 · 안내판)',
+    path: 'structure/park-furniture.js',
+    exports: ['benchGeometry', 'lampPostGeometry', 'lampHeadAt', 'signBoardGeometry', 'placeProps'],
+    load: () => import('./structure/park-furniture.js'),
+    usedBy: [2],
+    // 정점색 한 벌로 합친 지오메트리를 InstancedMesh 로 놓는다. 가로등은 기둥만이고 불빛 자리는 lampHeadAt 이 알려 준다(광원은 야경 선언이 맡는다)
+    params: { length: [1.2, 2], height: [3.5, 6], width: [1, 1.6] },
+    lod: {},
+    instancing: 'instanced',
+    requires: ['material/props-paint'],
+    tris: { bench: 1270, lamp: 450, board: 280 },
+  },
+  'pavement-edge': {
+    category: 'structure', kind: 'geometry', name: '포장 가장자리 (연석 띠 · 배수구 격자)',
+    path: 'structure/pavement-edge.js',
+    exports: ['curbStripGeometry', 'drainGrateGeometry', 'drainSpots'],
+    load: () => import('./structure/pavement-edge.js'),
+    usedBy: [2],
+    // 경로·단면(폭·높이)·돌 길이를 받아 모서리 깎인 사다리꼴 단면을 쓸어 만든 띠(돌 이음은 정점색). 배수구는 경로 따라 간격마다. 해운대·전주 골목 포장 후보
+    params: { path: '[[x,z]]', width: [0.2, 0.6], height: [0.08, 0.2], stone: [1, 2], seed: 'int', groundAt: 'fn' },
+    lod: {},
+    instancing: 'instanced',
+    requires: [],
+    // 연석 1m 당 약 20(돌 하나에 링 넷 · 단면 5칸 · 2 삼각형 / 2m), 배수구 한 개 약 100
+    tris: { curbPerMeter: 20, drain: 100 },
+  },
 };
 
 // 재질은 부품이 직접 만들지 않고 requires 로 가리킨다. 파일은 material/ 에 있다
@@ -220,6 +275,7 @@ export const MATERIALS = {
     category: 'material', kind: 'material', name: '도시 원경 재질 (건물 창 · 도시 바닥 가로등 줄 · 한강 하늘 반사)',
     path: 'material/city-night.js',
     exports: ['cityBlockMaterial', 'cityGroundMaterial', 'riverBandMaterial'],
+    params: { 'cityBlockMaterial.hues': '[{color:[r,g,b] 선형, w:비율}] 밤 창 색 분포(기본은 따뜻한 72% · 차가운 28%)', 'cityBlockMaterial.gain': '밤 창 세기(기본 0.95)' },
     load: () => import('./material/city-night.js'),
     usedBy: [2],
     // 밤 불빛은 대기의 lamps 값(시계가 정한다)에 묶여 있다. 강 재질은 atmosphere.skyReflect 를 받는다
@@ -228,11 +284,21 @@ export const MATERIALS = {
   'tower-paint': {
     category: 'material', kind: 'material', name: '타워 재질 (탑신 흰 콘크리트 · 어두운 반사 유리 · 정점색 도장 금속 · 코르텐 판)',
     path: 'material/tower-paint.js',
-    exports: ['towerConcrete', 'towerGlass', 'towerVertexPaint', 'cortenPlate'],
+    exports: ['towerConcrete', 'towerGlass', 'towerVertexPaint', 'cortenPlate', 'attachTowerLed'],
     load: () => import('./material/tower-paint.js'),
     usedBy: [2],
-    // 밤 창 불빛은 대기의 lamps 값에 묶인다. 탑신 재질은 userData.led=true (LED 면), 공기 원근은 aerialAt 를 받아 얹는다
+    // 밤 창 불빛은 대기의 lamps 값에 묶인다. 탑신 재질은 userData.led=true (LED 면), 공기 원근은 aerialAt 를 받아 얹는다. attachTowerLed 는 LED 색·켜진 정도·정점 마스크를 노드로 받아 emissiveNode 를 얹는다(src/render/tower-led.js 가 부른다)
     requires: ['render/haze-link'],
+  },
+  'pavement-brick': {
+    category: 'material', kind: 'material', name: '포장벽돌 바닥 (20x10cm 바구니짜기 + 남북 줄무늬 띠 + 곡선 금속 띠, 거울 반복·거리 페이드)',
+    path: 'material/pavement-brick.js',
+    exports: ['pavementBrick'],
+    load: () => import('./material/pavement-brick.js'),
+    usedBy: [2],
+    // 구운 텍스처 paver-brick(3.2m 정방, 사방 이음)·paver-brick-band(폭 1.6m, 길이로만 이음)는 tools/texgen/recipes/paver.mjs 가 만든다. 해운대·전주 골목 같은 벽돌 바닥 후보. 글자는 안 넣었다
+    params: { tile: 3.2, bands: '{period,width,offset}|null', curve: '{cx,cz,ax,az,q,halfWidth}|null', normalScale: 0.9, tint: '[r,g,b]' },
+    requires: ['texture:noise', 'texture:paver', 'texture:paverBand'],
   },
   'pavilion-dancheong': {
     category: 'material', kind: 'material', name: '정자 단청 (가로 부재 머리초 · 긋기, 낙양각 당초)',
@@ -240,6 +306,15 @@ export const MATERIALS = {
     exports: ['pavilionBeamPaint', 'pavilionNagyangPaint'],
     load: () => import('./material/pavilion-dancheong.js'),
     usedBy: [2],
+    requires: [],
+  },
+  'props-paint': {
+    category: 'material', kind: 'material', name: '광장 소품 재질 (정점색 도장 금속·나무 · 노랑검정 사선띠 기둥 · 화강암 석축)',
+    path: 'material/props-paint.js',
+    exports: ['propPaint', 'hazardStripePost', 'wallStoneMaterial'],
+    load: () => import('./material/props-paint.js'),
+    usedBy: [2],
+    // 색은 지오메트리 정점색이 갖고 재질은 얼룩·때·사선띠만 얹는다. 멀면 픽셀 크기(fwidth)로 잔 무늬를 끈다
     requires: [],
   },
 };

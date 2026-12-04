@@ -72,14 +72,18 @@ function nightStats(png) {
 // 합격선: 근정전 달 없는 밤 합격 화면(refs/probe/night-r7-dark.png 평균 0.093 · 밝은 픽셀 8.2% · 칠흑 57% · 포화 0.13% · 색 구간 4)과
 // 예전 칠흑 화면(night-now-stage1.png 평균 0.029 · 밝은 픽셀 1.3% · 칠흑 76% · 색 구간 1)의 사이에 둔다. 근거는 build-log/parts/23-night.md
 const NIGHT_LIMITS = { meanMin: 0.06, meanMax: 0.4, brightMin: 0.04, darkMax: 0.68, blownMax: 0.01, huesMin: 3 };
-function nightVerdict(st) {
+// 명소 2(N서울타워)는 타워 야경 화면을 눈으로 본 뒤 정했다(근거 build-log/parts/27-nseoul-night.md). 올려다보는 hero 는 하늘이 대부분이라 근정전보다 어둡고 색이 적다
+const NIGHT_LIMITS_TOWER = { ...NIGHT_LIMITS, meanMin: 0.04, meanMax: 0.4, brightMin: 0.03, darkMax: 0.8, huesMin: 2 };
+// 도시가 보이는 드론 샷은 원경 불빛이 다채로워야 한다는 뜻(분홍·청록·초록·파랑·주황)
+const NIGHT_LIMITS_TOWER_CITY = { ...NIGHT_LIMITS, meanMin: 0.04, brightMin: 0.03, darkMax: 0.85, huesMin: 5 };
+function nightVerdict(st, L = NIGHT_LIMITS) {
   const bad = [];
-  if (st.mean < NIGHT_LIMITS.meanMin) bad.push(`평균 휘도 ${st.mean.toFixed(3)} < ${NIGHT_LIMITS.meanMin} (칠흑)`);
-  if (st.mean > NIGHT_LIMITS.meanMax) bad.push(`평균 휘도 ${st.mean.toFixed(3)} > ${NIGHT_LIMITS.meanMax} (밤이 아님)`);
-  if (st.bright < NIGHT_LIMITS.brightMin) bad.push(`밝은 픽셀 ${(st.bright * 100).toFixed(1)}% < ${NIGHT_LIMITS.brightMin * 100}% (불빛 없음)`);
-  if (st.dark > NIGHT_LIMITS.darkMax) bad.push(`칠흑 픽셀 ${(st.dark * 100).toFixed(0)}% > ${NIGHT_LIMITS.darkMax * 100}%`);
-  if (st.blown > NIGHT_LIMITS.blownMax) bad.push(`포화 픽셀 ${(st.blown * 100).toFixed(2)}% > ${NIGHT_LIMITS.blownMax * 100}% (번짐 과다)`);
-  if (st.hues < NIGHT_LIMITS.huesMin) bad.push(`색상환 구간 ${st.hues}개 < ${NIGHT_LIMITS.huesMin} (단조로운 색)`);
+  if (st.mean < L.meanMin) bad.push(`평균 휘도 ${st.mean.toFixed(3)} < ${L.meanMin} (칠흑)`);
+  if (st.mean > L.meanMax) bad.push(`평균 휘도 ${st.mean.toFixed(3)} > ${L.meanMax} (밤이 아님)`);
+  if (st.bright < L.brightMin) bad.push(`밝은 픽셀 ${(st.bright * 100).toFixed(1)}% < ${L.brightMin * 100}% (불빛 없음)`);
+  if (st.dark > L.darkMax) bad.push(`칠흑 픽셀 ${(st.dark * 100).toFixed(0)}% > ${L.darkMax * 100}%`);
+  if (st.blown > L.blownMax) bad.push(`포화 픽셀 ${(st.blown * 100).toFixed(2)}% > ${L.blownMax * 100}% (번짐 과다)`);
+  if (st.hues < L.huesMin) bad.push(`색상환 구간 ${st.hues}개 < ${L.huesMin} (단조로운 색)`);
   return bad;
 }
 
@@ -155,16 +159,20 @@ try {
   const FIXED = 'date=2026-12-22&kst=16.2&weather=calm';
   // 야간 샷: 달 없는 밤(12-12 23시, 달은 지평선 아래 · 밝기 11%)과 달 밝은 밤(12-23 23시, 보름달 고도 74도). speed=0 으로 시계를 세운다는 뜻
   const NIGHT = { dark: 'date=2026-12-12&kst=23&weather=calm&speed=0', bright: 'date=2026-12-23&kst=23&weather=calm&speed=0' };
+  // 타워 야간 샷은 LED 점등 시간(동절기 22시까지)을 지키는 21시로 찍는다는 뜻 (근정전은 23시 그대로)
+  const NIGHT2 = { dark: 'date=2026-12-12&kst=21&weather=calm&speed=0', bright: 'date=2026-12-23&kst=21&weather=calm&speed=0' };
   const queries = process.argv[3]
     ? [{ query: process.argv[3] }]
     : [{ query: `stage=1&cam=hero&${FIXED}` }, { query: `stage=11&cam=hero&${FIXED}` },
-      { query: `stage=1&cam=hero&${NIGHT.dark}`, night: '달 없는 밤' }, { query: `stage=1&cam=hero&${NIGHT.bright}`, night: '달 밝은 밤' }];
+      { query: `stage=1&cam=hero&${NIGHT.dark}`, night: '달 없는 밤', stage: 1 }, { query: `stage=1&cam=hero&${NIGHT.bright}`, night: '달 밝은 밤', stage: 1 },
+      { query: `stage=2&cam=hero&${NIGHT2.dark}`, night: '달 없는 밤', stage: 2, limits: NIGHT_LIMITS_TOWER }, { query: `stage=2&cam=hero&${NIGHT2.bright}`, night: '달 밝은 밤', stage: 2, limits: NIGHT_LIMITS_TOWER },
+      { query: `stage=2&cam=drone&${NIGHT2.dark}`, night: '달 없는 밤(드론·도시 원경)', stage: 2, limits: NIGHT_LIMITS_TOWER_CITY }];
   // SMOKE_ONLY=night 이면 야간 샷만 찍는다(야경 점검용, 푸시 훅은 전부 돌린다는 뜻)
   if (process.env.SMOKE_ONLY === 'night') queries.splice(0, queries.length, ...queries.filter((q) => q.night));
   mkdirSync(join(ROOT, 'refs/smoke'), { recursive: true });
   const read = async () => (await send('Runtime.evaluate', { expression: "document.getElementById('loader-sub')?.textContent ?? ''", returnByValue: true }))?.result?.value ?? '';
-  const nightMeans = [];
-  for (const { query, night } of queries) {
+  const nightMeans = {};   // 명소별 [달 없는 밤 평균, 달 밝은 밤 평균]이라는 뜻
+  for (const { query, night, stage, limits } of queries) {
     problems.length = 0;
     await send('Page.navigate', { url: `${base}?${query}` });
     await sleep(800);
@@ -199,9 +207,9 @@ try {
     let nightNote = '';
     if (night) {
       const st = nightStats(decodePng(Buffer.from(shot.data, 'base64')));
-      nightMeans.push(st.mean);
-      const bad = nightVerdict(st);
-      if (night === '달 밝은 밤' && nightMeans.length === 2 && nightMeans[1] < nightMeans[0] * 0.9) bad.push('달 밝은 밤이 달 없는 밤보다 어두움');
+      if (night === '달 없는 밤' || night === '달 밝은 밤') (nightMeans[stage] ??= []).push(st.mean);   // 드론 샷은 짝 비교에서 뺀다는 뜻
+      const bad = nightVerdict(st, limits);
+      if (night === '달 밝은 밤' && nightMeans[stage]?.length === 2 && nightMeans[stage][1] < nightMeans[stage][0] * 0.9) bad.push('달 밝은 밤이 달 없는 밤보다 어두움');
       if (bad.length) fail(`[${query}] 야경 판정 실패 (${night}): ${bad.join(' / ')}. 스크린샷: ${out}`);
       nightNote = ` · 야경(${night}) 평균 ${st.mean.toFixed(3)} 밝은 ${(st.bright * 100).toFixed(1)}% 칠흑 ${(st.dark * 100).toFixed(0)}% 포화 ${(st.blown * 100).toFixed(2)}% 색구간 ${st.hues}`;
     }

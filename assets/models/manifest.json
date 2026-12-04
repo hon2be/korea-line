@@ -523,6 +523,26 @@
       "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
       "use": "N서울타워 전망대 드럼. 카메라 거리로 상세·중간·단순을 바꾼다 (src/library/structure/tower-broadcast.js)",
       "note": "지름 30m · 탑신 지름 10m 는 확인·2차(WFGT), 드럼 높이 약 31.7m · 밑면 높이 104m · 층 나눔(유리 2줄 + 데크 + 유리 2줄 + 지붕) 과 창틀 수는 추정. 내부·T3 층은 만들지 않음"
+    },
+    {
+      "id": "wall-stone",
+      "files": [
+        "wall-stone-detail.glb",
+        "wall-stone-mid.glb"
+      ],
+      "generator": "tools/blender/wall_stone.py",
+      "seed": 7,
+      "blender": "5.2.3 LTS",
+      "tris": {
+        "detail": 104,
+        "mid": 44
+      },
+      "units": "m",
+      "axes": "+Y 위 · 원점은 돌 밑면 가운데 · x 가 벽 길이 방향 · +z 가 바깥 앞면 · 기본 0.48 x 0.30 x 0.40 m. 메시 셋: blk0 blk1 blk2(비율 · 요철 · 회색 톤이 다른 세 장)",
+      "uv": "상자 투영 미터 좌표(쓰지 않음, 재질이 정점색을 읽음)",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "낮은 석축·돌담 한 장 (library/structure/wall-stone-dry.js 가 줄 쌓기로 인스턴싱). 상세 · 중간 두 단계",
+      "note": "크기와 돌 톤은 N서울타워 로드뷰(팔각정 뒤 한양도성 낮은 석축)에서 어림한 추정. 앞면 쪼갠 면은 정 자국 흉내(facet_cuts + 노이즈)"
     }
   ]
 }

@@ -3,10 +3,9 @@
 // 높이는 전부 "광장 바닥 기준 미터"라서 도시 분지는 대략 -205 쯤이라는 뜻
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, mix, smoothstep, step, floor, fract, abs, max, mod, texture, length, positionWorld, cameraPosition, hash as nodeHash,
+  float, mix, smoothstep, texture, length, positionWorld, cameraPosition,
 } from 'three/tsl';
 import { Rng } from '../core/rng.js';
-import { hazeLink } from '../render/haze-link.js';
 import { createNoise } from '../core/noise.js';
 import { terrain, farMaterial } from './scenery-far.js';
 import { stoneMaterial } from './kit.js';
@@ -15,6 +14,7 @@ import { color } from '../library/core/mesh-parts.js';
 import { pineModel } from '../library/nature/tree-pine.js';
 import { broadleafModel } from '../library/nature/tree-broadleaf.js';
 import { treeMaterial } from '../library/material/foliage-bark.js';
+import { pavementBrick } from '../library/material/pavement-brick.js';
 
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -131,34 +131,14 @@ function slopeMesh(textures) {
   return m;
 }
 
-/** 광장 바닥 재질: 직사각 포장벽돌(20x10cm) 세 톤 · 줄눈 · 어두운 띠 · 타원 곡선. 멀면 평균색으로 녹인다는 뜻.
- *  (본 포장 재질은 나중에 텍스처 생성기로 바꿔 끼울 자리라서 지금은 임시 절차 재질이다) */
+/** 광장 바닥 재질: 구워 둔 포장벽돌(paver-brick, 20x10cm 바구니짜기) + 남북 줄무늬 띠 + 남산공원길 곡선 띠라는 뜻.
+ *  멀면 평균색으로 녹고 가까우면 노멀 요철이 켜진다. 글자("남산공원길")는 로드뷰에서 읽히지 않아 안 넣었다 */
 function plazaMaterial(textures) {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
-  const tex = texture(textures.noise);
-  const p = positionWorld.xz;
-  const dist = length(positionWorld.sub(cameraPosition));
-  const row = floor(p.y.div(0.1));
-  const shifted = p.x.add(mod(row, 2).mul(0.1));
-  const col = floor(shifted.div(0.2));
-  const fx = fract(shifted.div(0.2)), fy = fract(p.y.div(0.1));
-  const joint = max(step(fx, 0.06), step(fy, 0.1)).mul(float(1).sub(smoothstep(12, 40, dist)));
-  const h = nodeHash(col.add(row.mul(91.7)));
-  const tone = mix(vec3(0.2, 0.18, 0.16), mix(vec3(0.21, 0.145, 0.12), vec3(0.12, 0.12, 0.125), step(0.66, h)), step(0.4, h));
-  const patch = tex.sample(p.div(40)).g.mul(0.3).add(0.85);
-  const grain = tex.sample(p.div(1.2)).b.mul(0.2).add(0.9);
-  // 길게 이어지는 어두운 띠(9m 마다 폭 1.4m)와 남산공원길 타원 곡선(가는 어두운 선)이라는 뜻
-  const band = step(abs(mod(p.y.add(3), 9).sub(0.7)), 0.7);
-  const q = length(vec3(p.x.div(PLAZA.ax), 0, p.y.sub(PLAZA.cz).div(PLAZA.az)));
-  const oval = step(abs(q.sub(0.82)), 0.0035);
-  let c = mix(tone.mul(patch).mul(grain), vec3(0.2, 0.2, 0.21), joint.mul(0.5));
-  c = mix(c, vec3(0.26, 0.25, 0.25), band.mul(0.6));
-  c = mix(c, vec3(0.1, 0.1, 0.1), oval.mul(0.8));
-  const shown = mix(c, vec3(0.18, 0.16, 0.14).mul(patch), smoothstep(60, 220, dist).mul(0.5));
-  m.colorNode = shown;
-  // 가로등이 아직 없어서 밤 광장이 새까맣지 않도록 바닥에 아주 약한 불빛 번짐을 둔다는 뜻 (진짜 램프가 오면 지운다)
-  m.emissiveNode = shown.mul(vec3(1.0, 0.8, 0.55)).mul(hazeLink.uniforms.lamps).mul(0.1);
-  return m;
+  return pavementBrick(textures, {
+    bands: { period: 15, width: 1.6, offset: 4 },
+    tint: [0.8, 0.8, 0.83],   // 로드뷰의 회색조에 맞춰 눌러 둔 값이라는 뜻
+    curve: { cx: PLAZA.cx, cz: PLAZA.cz, ax: PLAZA.ax, az: PLAZA.az, q: 0.82, halfWidth: 0.1 },
+  });
 }
 
 /** 광장 바닥 판 + 둘레 옹벽. 바닥은 y=0 평면이고 옹벽이 사면과 이어 준다는 뜻 */

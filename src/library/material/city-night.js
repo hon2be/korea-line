@@ -12,9 +12,11 @@ const lamps = () => hazeLink.uniforms.lamps;
 /**
  * 건물 재질. 지오메트리의 'blk'(폭·높이·깊이·씨앗, 인스턴스마다) 속성과 인스턴스 색을 읽는다는 뜻.
  * 창은 면을 따라 칸(폭 약 3m, 한 층 3.5m)으로 나눠 찍고, 칸마다 해시로 켜짐을 정한다.
- * 멀면 창 하나가 한 픽셀보다 작아 지글거리니까 거리에 따라 평균 밝기로 녹인다
+ * 멀면 창 하나가 한 픽셀보다 작아 지글거리니까 거리에 따라 평균 밝기로 녹인다.
+ * gain 은 밤 창 세기(기본 0.95). 색이 다채로울 땐 밝기를 낮춰야 흰색으로 날아가지 않는다.
+ * hues 는 밤 창 색 분포라는 뜻: [{ color:[r,g,b](선형), w:비율 }]. 안 주면 예전 그대로 따뜻한 쪽 72% · 차가운 쪽 28% 라서 다른 명소는 안 바뀐다
  */
-export function cityBlockMaterial() {
+export function cityBlockMaterial({ hues = null, gain = 0.95 } = {}) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0 });
   const blk = attribute('blk', 'vec4');
   const lp = positionLocal.mul(blk.xyz);                       // 건물 몸 좌표(m). y 는 바닥에서의 높이
@@ -53,8 +55,23 @@ export function cityBlockMaterial() {
   const litFrac = lamps().mul(bright).mul(0.8).clamp(0, 1);
   const warm = vec3(1.0, 0.74, 0.44), cool = vec3(0.74, 0.88, 1.0);
   const on = (g) => g.win.mul(step(g.h1, litFrac));
-  const tint = mix(warm, cool, step(0.72, mix(g0.h2, g1.h2, step(0.5, t))));
-  m.emissiveNode = tint.mul(mix(on(g0), on(g1), t)).mul(0.95);
+  const pick = mix(g0.h2, g1.h2, step(0.5, t));
+  let tint = mix(warm, cool, step(0.72, pick));
+  if (hues?.length) {
+    // 비율을 누적해서 해시값이 어느 구간인지로 색을 고른다는 뜻
+    // 건물의 65% 는 한 건물이 한 색(사무 빌딩은 LED 흰색, 간판 건물은 분홍처럼)이라 멀리서도 색 덩어리가 남는다는 뜻
+    const whole = step(0.35, nodeHash(blk.w.mul(13.1).add(2.2)));
+    const sel = mix(pick, nodeHash(blk.w.mul(47.3).add(5.1)), whole);
+    const total = hues.reduce((a, h) => a + h.w, 0);
+    let acc = 0;
+    tint = vec3(...hues[0].color);
+    for (let i = 1; i < hues.length; i++) {
+      acc += hues[i - 1].w / total;
+      tint = mix(tint, vec3(...hues[i].color), step(acc, sel));
+    }
+  }
+  m.emissiveNode = tint.mul(mix(on(g0), on(g1), t)).mul(gain);
+  m.userData.cityBlock = true;
   return m;
 }
 
