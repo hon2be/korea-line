@@ -373,6 +373,156 @@
       "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
       "use": "근정전 상층 용마루 양끝 취두 2개(하층은 없음)",
       "note": "3유형(근정전): 마루를 물지 않고 끝에 서며 하단 받침 위 중심부에 용머리, 위로 몸통 · 꼬리 · 여의주, 옆면 용문. 높이 1.5m · 길이 1.2m · 두께 0.3m 는 숭례문(1.135~1.47m) · 태안(1.03m) 자료로 잡은 추정치이고 근정전 실측은 미확인. 얼굴이 안쪽(용마루 쪽)을 본다는 것은 일반형에서 온 추정(근정전 방향은 본문에 없음). 용문 · 등 갈기 · 여의주 불꽃 모양과 검파(칼자루, 태안 출토품이라 뺌)는 근거 없음. 재질은 three 쪽(library ornament-clay), 색은 지붕 기와 계열 회청색"
+    },
+    {
+      "id": "nseoul-plaza",
+      "files": [
+        "nseoul-plaza-detail.glb",
+        "nseoul-plaza-mid.glb",
+        "nseoul-plaza-far.glb"
+      ],
+      "generator": "tools/blender/nseoul_plaza.py",
+      "seed": 7,
+      "blender": "5.2.3 LTS",
+      "tris": {
+        "detail": 2892,
+        "mid": 1456,
+        "far": 548
+      },
+      "units": "m",
+      "axes": "+Y 위 · 원점은 탑신 축과 광장 바닥(y=0) · 북쪽 +Z · 서쪽 +X. 메시 다섯: glass(로비 유리) · white(흰 콘크리트) · corten(매표동) · dark(띠창·출입구·홈) · accent(N 로고)",
+      "uv": "상자 투영 미터 좌표(쓰지 않음, 재질이 정점색과 월드 좌표를 읽음)",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "서울타워플라자 외관(로비 + 3단 본관 + 매표동 + 램프 블록). src/stages/nseoul-tower-body.js 가 원점에 그대로 얹는다",
+      "note": "외곽 72×75m 불규칙 다각형은 지도, 층 수(지하 1 + 지상 5)는 확인·1차. 평면 꼭짓점·3단 높이(3·6·9m)·매표동과 램프 블록 크기는 로드뷰에서 어림한 추정. 외장 재질 상세는 미확인이라 만들지 않음, 지하·사면 아래 층과 승강탑 2기는 만들지 않음"
+    },
+    {
+      "id": "nseoul-kbs",
+      "files": [
+        "nseoul-kbs-detail.glb",
+        "nseoul-kbs-far.glb"
+      ],
+      "generator": "tools/blender/nseoul_kbs.py",
+      "seed": 7,
+      "blender": "5.2.3 LTS",
+      "tris": {
+        "detail": 2460,
+        "far": 80
+      },
+      "units": "m",
+      "axes": "+Y 위 · 원점은 송신탑 밑 가운데, y=0 이 광장 바닥 · 높이 113m. 메시 셋: red · white(14m 띠마다 번갈아) · base(밑돌)",
+      "uv": "상자 투영 미터 좌표(쓰지 않음, 재질이 정점색을 읽음)",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "KBS 남산 송신탑. 탑신 서쪽 263° 75m (src/stages/nseoul-tower-body.js). 상세 · 단순 두 단계",
+      "note": "높이 113m · 풋프린트 21×23m · 적백 격자는 근거 있음(확인·2차, 지도, 로드뷰). 몸통 곡선 · 띠 높이 14m · 가새 · 플랫폼 3개는 로드뷰 한 장에서 어림한 추정"
+    },
+    {
+      "id": "nseoul-mast",
+      "files": [
+        "nseoul-mast-detail.glb",
+        "nseoul-mast-mid.glb",
+        "nseoul-mast-far.glb"
+      ],
+      "generator": "tools/blender/nseoul_mast.py",
+      "seed": 7,
+      "blender": "5.2.3 LTS",
+      "tris": {
+        "detail": 2308,
+        "mid": 1568,
+        "far": 112
+      },
+      "units": "m",
+      "axes": "+Y 위 · 원점은 탑신 축과 광장 바닥(y=0) · 마스트는 y 135.7~236.7. 메시 여섯: bay0~bay4(마디, 짝수 적색 · 홀수 백색) · needle(적색 침)",
+      "uv": "상자 투영 미터 좌표(쓰지 않음, 재질이 정점색을 읽음)",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "N서울타워 안테나 마스트. 마디마다 LOD 를 걸어 카메라 거리로 상세·중간·단순을 바꾼다 (src/library/structure/tower-broadcast.js)",
+      "note": "높이 101m · 마디 5개 · 적백 순서는 확인(도식), 마디 높이 비는 도식 픽셀 비율(±30%), 폭 · 다리 굵기 · 가새 짜임 · 침 고리는 추정. 멀리서는 속 찬 각뿔대(far)"
+    },
+    {
+      "generator": "tools/blender/pavilion_gongpo.py",
+      "seed": 7,
+      "blender": "5.2.3 LTS",
+      "units": "m",
+      "uv": "상자 투영 미터 좌표(쓰지 않음, 재질이 정점색만 읽음)",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(칠한 색 × 정점 AO, 선형 RGB)",
+      "id": "pavilion-gongpo",
+      "files": [
+        "pavilion-gongpo-detail.glb",
+        "pavilion-gongpo-mid.glb",
+        "pavilion-gongpo-far.glb"
+      ],
+      "tris": {
+        "detail": 2232,
+        "mid": 900,
+        "far": 200
+      },
+      "axes": "+Y 위 · 바깥 +Z · 원점은 기둥 윗면 가운데. 주두 폭 0.44 · 초익공 바깥 0.70 · 이익공 바깥 1.00 · 높이 약 0.70m (m)",
+      "use": "정자 기둥 위 공포 8벌(InstancedMesh, 상세 12m 안 · 중간 35m 안 · 그 밖 단순)",
+      "note": "익공식(이익공) 짜임은 남산 팔각정 로드뷰(2014)의 눈대중 해석이고 실측·도면 아님. 봉황 머리 곡선 · 소로 위치 · 단청 색 구획은 추정. 재질은 three 에서 입힘"
+    },
+    {
+      "generator": "tools/blender/pavilion_gongpo.py",
+      "seed": 7,
+      "blender": "5.2.3 LTS",
+      "units": "m",
+      "uv": "상자 투영 미터 좌표(쓰지 않음, 재질이 정점색만 읽음)",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(칠한 색 × 정점 AO, 선형 RGB)",
+      "id": "pavilion-hwaban",
+      "files": [
+        "pavilion-hwaban-detail.glb",
+        "pavilion-hwaban-mid.glb"
+      ],
+      "tris": {
+        "detail": 3500,
+        "mid": 460
+      },
+      "axes": "+Y 위 · 앞(바깥) +Z · 원점은 아랫면 가운데 · 폭 0.5 높이 0.4 두께 0.085 (m)",
+      "use": "정자 창방 위 칸마다 한 장씩, 8장(상세 12m 안 · 그 밖 중간 판)",
+      "note": "병 모양 윤곽 · 연꽃 한 송이 · 당초 두 줄기는 로드뷰에서 읽힌 구성을 단순화한 추정이다"
+    },
+    {
+      "id": "pavilion-finial",
+      "files": [
+        "pavilion-finial-detail.glb",
+        "pavilion-finial-mid.glb",
+        "pavilion-finial-far.glb"
+      ],
+      "generator": "tools/blender/pavilion_finial.py",
+      "seed": 7,
+      "blender": "5.2.3 LTS",
+      "tris": {
+        "detail": 7020,
+        "mid": 700,
+        "far": 90
+      },
+      "units": "m",
+      "axes": "+Y 위 · 원점은 받침 아랫면 가운데 · 높이 1.22 · 받침 지름 약 0.64 (m)",
+      "uv": "상자 투영 미터 좌표(쓰지 않음, 재질이 정점색만 읽음)",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(칠한 색 × 정점 AO, 선형 RGB)",
+      "use": "정자 지붕 꼭대기 절병통 한 개(상세 25m 안 · 중간 70m 안 · 그 밖 단순)",
+      "note": "층진 병 윤곽은 로드뷰 2014 의 눈대중 해석이다. 치수 · 마디 수 · 연꽃잎 수는 추정이고 실측 아님. 재질은 three 에서 입힘"
+    },
+    {
+      "id": "nseoul-drum",
+      "files": [
+        "nseoul-drum-detail.glb",
+        "nseoul-drum-mid.glb",
+        "nseoul-drum-far.glb"
+      ],
+      "generator": "tools/blender/nseoul_drum.py",
+      "seed": 7,
+      "blender": "5.2.3 LTS",
+      "tris": {
+        "detail": 8264,
+        "mid": 2970,
+        "far": 280
+      },
+      "units": "m",
+      "axes": "+Y 위 · 원점은 탑신 축과 광장 바닥(y=0) · 드럼은 y 104~135.7. 메시 넷: glass(유리 · LED 아님) · frame(창틀·슬래브·난간) · under(사발형 밑면 · 야간 조명 후보) · roof(지붕)",
+      "uv": "상자 투영 미터 좌표(쓰지 않음, 재질이 정점색과 월드 좌표를 읽음)",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "N서울타워 전망대 드럼. 카메라 거리로 상세·중간·단순을 바꾼다 (src/library/structure/tower-broadcast.js)",
+      "note": "지름 30m · 탑신 지름 10m 는 확인·2차(WFGT), 드럼 높이 약 31.7m · 밑면 높이 104m · 층 나눔(유리 2줄 + 데크 + 유리 2줄 + 지붕) 과 창틀 수는 추정. 내부·T3 층은 만들지 않음"
     }
   ]
 }

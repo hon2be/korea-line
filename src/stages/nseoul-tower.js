@@ -4,6 +4,9 @@
 import * as THREE from 'three/webgpu';
 import { buildSummit, groundAt, plazaQ, PLAZA } from './nseoul-terrain.js';
 import { buildSkyline } from './nseoul-skyline.js';
+import { addTowerBody } from './nseoul-tower-body.js';   // 탑신·드럼·마스트·플라자·KBS 송신탑 (AG-B)
+import { addPavilion } from './nseoul-pavilion.js';   // 남산 팔각정 (AG-F2)
+import { aimUp, focusAt, nearFor, orbit } from '../director/shots.js';
 
 /** 천체에 넘길 자리. 위경도는 위키 좌표(OSM 타워 건물 중심과 약 8m 차이, 탑신 축은 ±15m), 정면(+z)이 진북이라 180 */
 export const SKY = { lat: 37.551216, lon: 126.988276, northBearingDeg: 180 };
@@ -18,13 +21,13 @@ export const HAZE = { valleyBase: -190, valleyFalloff: 1 / 70, valleyScale: 0.28
 /**
  * 타워·정자·플라자가 설 자리. 나무를 심지 않는 원이고, AG-M 이 실제 놓은 자리에 맞춰 고친다는 뜻 (x,z 는 장면 좌표, r 은 반경 m).
  * 지도 좌표(동 +, 북 +)를 장면 좌표(서 +x, 북 +z)로 옮긴 값: 팔각정은 북서 312° 74m 라 (55, 50), 봉수대는 (68, 93),
- * 옆 송신탑(KBS)은 서 263° 75m 라 (75, 9). 플라자 건물 외곽은 동서 -31~+41, 남북 -33~+43 (02-materials §10)
+ * 옆 송신탑(KBS)은 서 263° 75m 라 (74.4, -9.1) (북 +z, 서 +x 라서 남쪽으로 살짝 내려간다는 뜻). 플라자 건물 외곽은 동서 -31~+41, 남북 -33~+43 (02-materials §10)
  */
 export const RESERVED = [
   { name: 'tower+plaza', x: 5, z: 5, r: 42 },
   { name: 'pavilion', x: 55, z: 50, r: 16 },
   { name: 'bongsudae', x: 68, z: 93, r: 12 },
-  { name: 'kbs-mast', x: 75, z: 9, r: 14 },
+  { name: 'kbs-mast', x: 74.4, z: -9.1, r: 14 },
 ];
 
 export function build({ textures, atmosphere, physics }) {
@@ -45,6 +48,7 @@ export function build({ textures, atmosphere, physics }) {
   };
   parts.tower.name = 'part-tower'; parts.plaza.name = 'part-plaza'; parts.pavilion.name = 'part-pavilion'; parts.props.name = 'part-props';
   root.add(parts.tower, parts.plaza, parts.pavilion, parts.props);
+  addTowerBody(parts, { textures, atmosphere });   // 숲을 심기 전에 불러서 KBS 자리 보정이 반영되게 한다는 뜻 (AG-B)
 
   const reserved = (x, z) => RESERVED.some((r) => Math.hypot(x - r.x, z - r.z) < r.r);
   const summit = buildSummit({ textures, extraKeepOut: reserved });
@@ -74,6 +78,45 @@ export function build({ textures, atmosphere, physics }) {
       { pos: new THREE.Vector3(40, 1.8, 20), look: new THREE.Vector3(82, 5, 42) },
     ],
   };
+
+  // 타워는 건물용 공식(눈높이에서 건물 앞면)으로 찍으면 밑동만 나온다. 샷마다 좌표를 직접 준다는 뜻.
+  // 236m 짜리는 땅에서 올려다보는 샷(hero·low·walk)과 높이에서 보는 샷(drone·crane·deck)을 섞는다
+  const TOWER = new THREE.Vector3(0, 0, 0);
+  const eyeAt = (x, z, h = 1.7) => new THREE.Vector3(x, Math.max(0, groundAt(x, z)) + h, z);
+  const heroA = eyeAt(-22, 94), heroB = eyeAt(-6, 90);       // 광장 북쪽 가장자리에서 올려다본다는 뜻
+  const lowA = eyeAt(-10, 34), lowB = eyeAt(6, 30);           // 탑신 밑동 가까이서 거의 수직으로 올려다본다는 뜻
+  const craneA = eyeAt(81, 135, 3), craneB = eyeAt(81, 135, 38);   // 케이블카 승강장 쪽 사면 위에서 솟아오른다는 뜻
+  const mid = (h) => new THREE.Vector3(0, h, 0);
+  focus.shots = {
+    hero: {
+      from: { position: heroA, target: aimUp(heroA, TOWER, 33), fov: 68, focusDistance: focusAt(heroA, aimUp(heroA, TOWER, 33), mid(80)), near: 1 },
+      to: { position: heroB, target: aimUp(heroB, TOWER, 36) },
+      min: 8, max: 10,
+    },
+    low: {
+      from: { position: lowA, target: aimUp(lowA, TOWER, 70), fov: 64, focusDistance: 60, near: nearFor(12) },
+      to: { position: lowB, target: aimUp(lowB, TOWER, 76) },
+      min: 8, max: 10,
+    },
+    drone: orbit({
+      center: TOWER, radius: [150, 120], height: [110, 215], angle: [-35, 45],
+      aimY: [105, 140], fov: 54, focusDistance: [170, 160], near: nearFor(40),
+    }),
+    crane: {
+      from: { position: craneA, target: mid(70), fov: 58, focusDistance: 170, near: 1 },
+      to: { position: craneB, target: mid(110) },
+      min: 8, max: 10,
+    },
+    deck: {   // 전망대 높이(약 130m)에서 남쪽 도시와 한강을 내려다본다는 뜻
+      label: '전망대',
+      from: { position: new THREE.Vector3(14, 128, 38), target: new THREE.Vector3(-30, 40, -400), fov: 62, focusDistance: 400, near: 2 },
+      to: { position: new THREE.Vector3(-14, 128, 38), target: new THREE.Vector3(40, 40, -400) },
+      min: 8, max: 10,
+    },
+  };
+  focus.walk = { ...focus.walk, rise: 90, fov: 58, focusDistance: 70, near: 0.6 };
+
+  addPavilion(parts, { textures, atmosphere, physics, focus });   // 팔각정은 focus 가 있어야 디테일 샷 자리를 덮어쓴다 (AG-F2)
 
   return {
     root, focus, parts,

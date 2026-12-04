@@ -49,8 +49,56 @@ async function loadJapsang() {
   return sets.every(Boolean) ? sets : undefined;
 }
 
+/** glb 하나의 메시를 이름별 지오메트리로 돌려준다는 뜻(블렌더가 붙인 .001 꼬리표는 뗀다). 마디·재질마다 메시 이름이 다른 N서울타워 모델용 */
+async function namedGeometriesOf(file) {
+  const url = urls[`../../assets/models/${file}`];
+  if (!url) throw new Error(`모델 파일이 없어요: ${file}`);
+  const gltf = await loader.loadAsync(url);
+  gltf.scene.updateMatrixWorld(true);
+  const out = {};
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry.clone();
+    g.applyMatrix4(o.matrixWorld);
+    out[o.name.replace(/\.?\d{3}$/, '')] = g;
+  });
+  if (!Object.keys(out).length) throw new Error(`메시가 없어요: ${file}`);
+  return out;
+}
+
+/** N서울타워 모델(드럼·마스트·플라자·KBS 송신탑)을 읽는다는 뜻. 모델마다 {detail, mid, far} 가 이름별 지오메트리 묶음이고, 실패하면 그 모델만 undefined 라서 부품이 대체 모양을 쓴다 (?nseoul=old 면 전부 대체) */
+async function loadNseoul() {
+  if (new URLSearchParams(location.search).get('nseoul') === 'old') return undefined;
+  const one = async (stem, levels) => {
+    try {
+      const sets = await Promise.all(levels.map((k) => namedGeometriesOf(`nseoul-${stem}-${k}.glb`)));
+      return Object.fromEntries(levels.map((k, i) => [k, sets[i]]));
+    } catch (e) {
+      console.warn(`[model-assets] nseoul-${stem} glb 를 못 읽어서 대체 모양을 씁니다:`, e.message);
+      return undefined;
+    }
+  };
+  const [drum, mast, plaza, kbs] = await Promise.all([one('drum', ['detail', 'mid', 'far']), one('mast', ['detail', 'mid', 'far']), one('plaza', ['detail', 'mid', 'far']), one('kbs', ['detail', 'far'])]);
+  return { drum, mast, plaza, kbs };
+}
+
+/** 정자 모델(공포 · 화반 · 절병통)을 읽는다는 뜻. 공포와 절병통은 상세·중간·단순, 화반은 상세·중간이다. 실패하면 그 모델만 undefined 라서 부품이 코드 모양으로 돌아간다 (?pavilion=old 면 전부) */
+async function loadPavilion() {
+  if (new URLSearchParams(location.search).get('pavilion') === 'old') return {};
+  const gongpo = await loadLods('pavilion-gongpo', 'pavilion-gongpo-none');
+  const finial = await loadLods('pavilion-finial', 'pavilion-finial-none');
+  let hwaban;
+  try {
+    const [detail, mid] = await Promise.all(['detail', 'mid'].map((k) => geometryOf(`pavilion-hwaban-${k}.glb`)));
+    hwaban = { detail, mid };
+  } catch (e) {
+    console.warn('[model-assets] pavilion-hwaban glb 를 못 읽어서 화반을 뺍니다:', e.message);
+  }
+  return { pavilionGongpo: gongpo, pavilionFinial: finial, pavilionHwaban: hwaban };
+}
+
 /** 모델 묶음을 한 번에 읽는다는 뜻. 새 모델은 여기에 줄을 늘린다 */
 export async function loadModelAssets() {
-  const [seosu, yongdu, chidu, japsang] = await Promise.all([loadSeosu(), loadLods('yongdu', 'yongdu'), loadLods('chidu', 'chidu'), loadJapsang()]);
-  return { seosu, yongdu, chidu, japsang, ...(await loadRoofModels()) };
+  const [seosu, yongdu, chidu, japsang, nseoul, pavilion] = await Promise.all([loadSeosu(), loadLods('yongdu', 'yongdu'), loadLods('chidu', 'chidu'), loadJapsang(), loadNseoul(), loadPavilion()]);
+  return { seosu, yongdu, chidu, japsang, nseoul, ...pavilion, ...(await loadRoofModels()) };
 }
