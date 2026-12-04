@@ -2,7 +2,7 @@
 // 한 쌍(암키와 한 장 + 오른쪽 이음 수키와)을 인스턴스 하나로 두고, 곡면 법선·경사에 맞춰 눕힌다
 // 가까우면 상세 쌍, 멀면 단순 쌍, 더 멀면 인스턴스를 빼고 밑 바탕 면(노멀 요철)만 남긴다는 뜻
 import * as THREE from 'three/webgpu';
-import { Mesh3, rgb, hash2, vnoise2, setBasis, chunkedLod } from './roof-util.js';
+import { Mesh3, rgb, hash2, vnoise2, setBasis, chunkedLod, tieredLod } from './roof-util.js';
 import { roofClay, roofTileTextured } from './roof-mat.js';
 import { maksePairLods } from '../library/architecture/roof-makse.js';
 
@@ -331,7 +331,7 @@ export function buildMakse(S, M, { seed = 1, tint = 0x7e8086, chunk = 40 } = {})
   // 블렌더 모델(연화문·당초문 양각)이 읽혔으면 가까운 곳은 그것을 쓰고, 안 읽혔으면(?makse=old 포함) 옛 코드 모델이라는 뜻
   const bl = maksePairLods(M.textures);
   const g = bl
-    ? chunkedLod(list, [...bl.levels, { geo: maksePairGeo(true), dist: bl.simpleDist }], roofClay({ double: true }), { chunk: bl.chunk, cast: false })
+    ? tieredLod(list, bl.levels, maksePairGeo(true), roofClay({ double: true }), { coarse: 40, fine: bl.chunk, farDist: bl.simpleDist + 5, cast: false })
     : chunkedLod(list, [{ geo: maksePairGeo(false), dist: 0 }, { geo: maksePairGeo(true), dist: 40 }], roofClay({ double: true }), { chunk, cast: false });
   g.name = 'makse';
   g.userData.count = list.length * 2;

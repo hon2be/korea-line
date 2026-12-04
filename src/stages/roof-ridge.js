@@ -6,6 +6,8 @@ import { ridgeOrnamentSets, japsangKind, ORNAMENT_LOD } from '../library/structu
 import { ridgeCapModel, ridgeCapChunks, RIDGECAP_LOD } from '../library/architecture/roof-ridgecap.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+// 잡상 모델은 높이 0.6~0.76m 로 구워서, 실물(고궁박물관 소장 306~322mm, 손행자 약 400mm)에 맞추는 배율이라는 뜻
+const JAPSANG_SCALE = 0.55;
 
 // 적새 단면 한 벌. 폭 1 기준이고 sc 를 곱해 키운다는 뜻
 // 맨 아래는 어두운 착고 기와, 그 위로 흰 양성바름 세 단이 좁아지며 쌓이고, 맨 위는 둥근 덮개 기와
@@ -23,11 +25,12 @@ const courses = (hi) => ({
 });
 
 /** 곡선 path 를 따라 적새를 쌓는다. 어두운 기와는 dark, 흰 회반죽은 white 메시에 담는다는 뜻 */
-function ridgeTube(dark, white, path, sc, hi, { taper = null } = {}) {
+function ridgeTube(dark, white, path, sc, hi, { taper = null, whiteTint = null } = {}) {
   const scale = (i, t) => sc * (taper ? taper(t) : 1);
   const C = courses(hi);
   for (const c of C.dark) sweep(dark, path, c.pts, (i, t, k) => [c.c[0] * (0.8 + 0.2 * Math.sin(k)), c.c[1], c.c[2]], { scale, uv: true });
-  for (const c of C.white) sweep(white, path, c.pts, c.c, { scale });
+  // whiteTint 가 있으면 흰 단 색을 그 값으로 칠한다는 뜻 (먼 단계는 흙 재질 하나로 합쳐 그리니 회반죽 색을 정점색으로 준다)
+  for (const c of C.white) sweep(white, path, c.pts, whiteTint ? c.c.map((q, i) => q * whiteTint[i]) : c.c, { scale, uv: !!whiteTint });
 }
 
 /** (x,z) 점 목록을 곡면 위 점으로 바꿔 y 를 조금 낮춘다는 뜻 */
@@ -358,7 +361,7 @@ export function buildRidges(S, M, { top = true, jab = 7, seed = 1 } = {}) {
   const { hips } = ridgePaths(S, 0.3);
   const hipSc = top ? 0.72 : 0.78;
 
-  const chidu = [], yongdu = [], jabs = [[], [], []], jabsNew = [[], [], [], []];   // jabsNew 는 블렌더 잡상 네 종(대당사부·손행자·저팔계·사화상)이라는 뜻
+  const chidu = [], yongdu = [], jabs = [[], [], []], jabsNew = [[], [], [], [], [], [], []];   // jabsNew 는 블렌더 잡상 일곱 종(대당사부·손행자·저팔계·사화상·이귀박·이구룡·마화상)이라는 뜻
   // geo 는 상세형, lo 는 멀리(70m 밖, 지붕 가운데 기준) 보는 단순형이라는 뜻
   const mk = (geo, list, mat, lo = null) => {
     if (!list.length) return;
@@ -399,6 +402,11 @@ export function buildRidges(S, M, { top = true, jab = 7, seed = 1 } = {}) {
     };
     paths.forEach((pth, pi) => {
       const rc = ridgeCapChunks(capModel, pth.pts, { sc: pth.sc, taper: pth.taper, seed: seed + pi });
+      // 2단 LOD: 마루 하나가 멀면(52m 밖) 합친 단순 관 한 덩이만 그리고, 가까우면 5m 묶음마다 상세 · 촘촘 · 듬성 LOD 를 켠다는 뜻 (그리기 호출을 묶음 수만큼 늘리지 않으려는 것)
+      const near = new THREE.Group();
+      const C0 = new THREE.Vector3();
+      pth.pts.forEach((p) => C0.add(p));
+      C0.multiplyScalar(1 / pth.pts.length);
       for (const ch of rc.chunks) {
         const lod = new THREE.LOD();
         lod.position.copy(ch.center);
@@ -411,8 +419,20 @@ export function buildRidges(S, M, { top = true, jab = 7, seed = 1 } = {}) {
           gd?.translate(-ch.center.x, -ch.center.y, -ch.center.z); gw?.translate(-ch.center.x, -ch.center.y, -ch.center.z);
           lod.addLevel(meshesOf([[gd, seamMat], [gw, whiteMat]]), dist, 0.1);
         }
-        group.add(lod);
+        near.add(lod);
       }
+      const fm = new Mesh3();
+      ridgeTube(fm, fm, rc.sample(0, rc.len, 0.9), pth.sc, false, { taper: pth.taper, whiteTint: [0.87, 0.85, 0.79] });
+      const fg = fm.toGeometry();
+      fg?.translate(-C0.x, -C0.y, -C0.z);
+      near.position.set(-C0.x, -C0.y, -C0.z);
+      const holder = new THREE.Group();
+      holder.add(near);
+      const top = new THREE.LOD();
+      top.position.copy(C0);
+      top.addLevel(holder, 0);
+      top.addLevel(meshesOf([[fg, seamMat]]), 52, 0.1);
+      group.add(top);
     });
   } else {
     const lodRidge = new THREE.LOD();
@@ -435,23 +455,24 @@ export function buildRidges(S, M, { top = true, jab = 7, seed = 1 } = {}) {
   if (top) {
     for (const s of [-1, 1]) {
       const e = S.P(s * S.rl, 0, 'f', V(), 0);
-      chidu.push(new THREE.Matrix4().compose(V(e.x + s * 0.1, e.y + 0.25, 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, s < 0 ? Math.PI : 0, 0)), V(1.15, 1.15, 1.15)));
+      chidu.push(new THREE.Matrix4().compose(V(e.x + s * 0.1, e.y + 0.25, 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, s < 0 ? Math.PI : 0, 0)), V(1, 1, 1)));   // 모델이 미터로 구워져 있어 배율 1
     }
   }
   for (const h of hips) {
     const end = S.P(h.sx * S.ex, h.sz * S.ez, 'h', V(), 0);
     const yaw = Math.atan2(h.sx, h.sz);
-    yongdu.push(new THREE.Matrix4().compose(V(end.x + h.sx * 0.15, end.y + 0.06, end.z + h.sz * 0.15), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.18, yaw, 0, 'YXZ')), V(1.1, 1.1, 1.1)));
+    yongdu.push(new THREE.Matrix4().compose(V(end.x + h.sx * 0.15, end.y + 0.06, end.z + h.sz * 0.15), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.18, yaw, 0, 'YXZ')), V(1, 1, 1)));
     // 잡상: 추녀마루 위쪽 가운데부터 끝 가까이까지 줄지어 앉는다 (개수는 근거가 약한 추정)
     if (jab > 0) {
       const nHip = S.hasGable ? Math.max(4, Math.ceil(S.zp / 0.3)) : 0;
       const m = h.pts.length - nHip;
       for (let k = 0; k < jab; k++) {
-        const t = 0.2 + 0.68 * (k / Math.max(1, jab - 1));
+        // 처마 끝 쪽에 촘촘히 앉는다(실물 높이 0.31m 에 칸 간격 0.5m 쯤, 간격은 근거가 약한 추정)는 뜻
+        const t = 0.88 - 0.06 * (jab - 1 - k);
         const i = nHip + Math.round(t * (m - 1));
         const p = h.pts[i];
         const pos = S.P(p[0], p[1], 'h', V(), 0);
-        const jm = new THREE.Matrix4().compose(V(pos.x, pos.y + 0.52 * hipSc / 0.72 * 0.95, pos.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(h.sx, h.sz), 0, 'YXZ')), V(1.0, 1.0, 1.0));
+        const jm = new THREE.Matrix4().compose(V(pos.x, pos.y + 0.52 * hipSc / 0.72 * 0.95, pos.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(h.sx, h.sz), 0, 'YXZ')), V(JAPSANG_SCALE, JAPSANG_SCALE, JAPSANG_SCALE));
         jabs[(k + (h.sx > 0 ? 1 : 0) + (h.sz > 0 ? 2 : 0)) % 3].push(jm);
         jabsNew[japsangKind(jab - 1 - k)].push(jm);   // k=0 이 용마루 쪽이라 처마 끝에서 세면 jab-1-k 번째
       }

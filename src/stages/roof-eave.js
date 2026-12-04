@@ -1,7 +1,7 @@
 // 처마 밑 부재. 서까래(둥근 단면)·선자서까래(모서리 부채꼴)·부연(네모 단면)·추녀·사래·평고대라는 뜻
 // 서까래는 곡면 아래로 일정한 깊이를 두고 따라가고, 끝에 단청 마구리 원판이 붙는다
 import * as THREE from 'three/webgpu';
-import { Mesh3, rrect, sweep, rgb, hash2, setBasis, chunkedLod } from './roof-util.js';
+import { Mesh3, rrect, sweep, rgb, hash2, setBasis, chunkedLod, tieredLod } from './roof-util.js';
 import { maguriModelLods } from '../library/architecture/eave-maguri.js';
 import { saraeHeadLods, chunyeoHeadLods } from '../library/architecture/sarae-head.js';
 
@@ -220,8 +220,9 @@ export function buildEave(S, M, { hw, hd, ovh, reach, seed = 1, sp = 0.3 }) {
     group.add(chunkedLod(raf, lv(bodyOnly(false), bodyOnly(true)), M.vcol, { chunk: 40 }));
     if (rafRed.length) group.add(chunkedLod(rafRed, lv(bodyOnly(false, true), bodyOnly(true, true)), M.vcol, { chunk: 40 }));
     group.add(chunkedLod(buy, lv(buyeonGeo(false), buyeonGeo(true)), M.vcol, { chunk: 40 }));
-    group.add(chunkedLod(rafEnd, [...bm.raf, { geo: maguriGeo(true), dist: bm.simpleDist }], M.vcol, { chunk: bm.chunk }));
-    group.add(chunkedLod(buyEnd, [...bm.buy, { geo: buyeonTipGeo(), dist: bm.simpleDist }], M.vcol, { chunk: bm.chunk }));
+    // 끝판은 잘게 나눈 칸(10m)마다 상세·중간, 멀면 큰 칸(40m) 하나가 단순 판을 한꺼번에 그린다는 뜻 (그리기 호출을 옛 수준으로 묶는다)
+    group.add(tieredLod(rafEnd, bm.raf, maguriGeo(true), M.vcol, { coarse: 40, fine: bm.chunk, farDist: bm.simpleDist + 5 }));
+    group.add(tieredLod(buyEnd, bm.buy, buyeonTipGeo(), M.vcol, { coarse: 40, fine: bm.chunk, farDist: bm.simpleDist + 5 }));
   } else {
     group.add(chunkedLod(raf, lv(rafFull(false), rafFull(true)), M.vcol, { chunk: 40 }));
     if (rafRed.length) group.add(chunkedLod(rafRed, lv(rafFull(false, true), rafFull(true, true)), M.vcol, { chunk: 40 }));

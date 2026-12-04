@@ -211,3 +211,46 @@ export function chunkedLod(items, levels, material, { chunk = 12, hideAt = null,
   group.userData.count = items.length;
   return group;
 }
+
+/**
+ * 2단 LOD: 가까운 큰 칸(coarse m)은 잘게 나눈 칸(fine m)마다 상세 LOD 를 켜고, 멀면 큰 칸 하나가 단순 지오메트리 한 번에 그린다는 뜻.
+ * 잘게 나눈 칸이 많으면 멀리서도 그리기 호출이 칸 수만큼 나와서(블렌더 상세 모델을 쓰려고 칸을 줄이니 호출이 4배로 늘었다) 먼 곳은 한 덩어리로 묶는다.
+ * fine 은 coarse 의 약수여야 칸 경계가 어긋나지 않는다. nearLevels 는 chunkedLod 의 levels 와 같다
+ */
+export function tieredLod(items, nearLevels, farGeo, material, { coarse = 40, fine = 8, farDist = 50, cast = false } = {}) {
+  const group = new THREE.Group();
+  const cells = new Map();
+  for (const it of items) {
+    const key = `${Math.floor(it.x / coarse)}|${Math.floor(it.z / coarse)}`;
+    let c = cells.get(key);
+    if (!c) { c = { list: [], sum: new THREE.Vector3() }; cells.set(key, c); }
+    c.list.push(it); c.sum.x += it.x; c.sum.y += it.y; c.sum.z += it.z;
+  }
+  for (const c of cells.values()) {
+    const n = c.list.length;
+    const cx = c.sum.x / n, cy = c.sum.y / n, cz = c.sum.z / n;
+    const near = chunkedLod(c.list, nearLevels, material, { chunk: fine, cast });
+    const mats = new Float32Array(n * 16), cols = new Float32Array(n * 3);
+    c.list.forEach((it, i) => {
+      mats.set(it.mat, i * 16);
+      mats[i * 16 + 12] -= cx; mats[i * 16 + 13] -= cy; mats[i * 16 + 14] -= cz;
+      cols[i * 3] = it.col[0]; cols[i * 3 + 1] = it.col[1]; cols[i * 3 + 2] = it.col[2];
+    });
+    const far = new THREE.InstancedMesh(farGeo, material, n);
+    far.instanceMatrix = new THREE.InstancedBufferAttribute(mats, 16);
+    far.instanceColor = new THREE.InstancedBufferAttribute(cols, 3);
+    far.count = n; far.castShadow = cast; far.receiveShadow = true;
+    // 가까운 쪽 묶음은 자기 좌표를 큰 칸 원점 기준으로 다시 잡을 필요 없이 그대로 두고, 큰 칸 가운데에서 거리만 잰다는 뜻
+    const lod = new THREE.LOD();
+    lod.position.set(cx, cy, cz);
+    near.position.set(-cx, -cy, -cz);   // 가까운 묶음은 월드 좌표로 만들어졌으니 LOD 원점만큼 되돌려 놓는다는 뜻
+    const holder = new THREE.Group();
+    holder.add(near);
+    lod.addLevel(holder, 0);
+    lod.addLevel(far, farDist, 0.08);
+    group.add(lod);
+  }
+  group.userData.cells = cells.size;
+  group.userData.count = items.length;
+  return group;
+}

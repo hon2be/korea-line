@@ -31,7 +31,7 @@ async function loadLods(stem, flag) {
   }
 }
 
-const JAPSANG_KINDS = ['daedang', 'sonhaeng', 'jeopal', 'sahwa'];   // 대당사부 · 손행자 · 저팔계 · 사화상 (tools/blender/japsang.py 와 같은 순서)
+const JAPSANG_KINDS = ['daedang', 'sonhaeng', 'jeopal', 'sahwa', 'igwibak', 'igurong', 'mahwa'];   // 대당사부 · 손행자 · 저팔계 · 사화상 · 이귀박 · 이구룡 · 마화상 (tools/blender/japsang.py 와 같은 순서)
 
 /** 서수상 LOD 셋을 읽는다는 뜻. 기본 해치는 필수(실패하면 통째로 undefined), 말·이리는 없으면 undefined 로 두고 해치로 대신한다 */
 async function loadSeosu() {
@@ -42,7 +42,7 @@ async function loadSeosu() {
   return { ...base, horse, wolf };
 }
 
-/** 잡상 네 종을 읽는다는 뜻. 하나라도 실패하면 통째로 undefined */
+/** 잡상 일곱 종을 읽는다는 뜻. 하나라도 실패하면 통째로 undefined */
 async function loadJapsang() {
   if (new URLSearchParams(location.search).get('japsang') === 'old') return undefined;
   const sets = await Promise.all(JAPSANG_KINDS.map((k) => loadLods(`japsang-${k}`, 'japsang-none')));

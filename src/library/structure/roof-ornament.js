@@ -10,16 +10,16 @@ export function ridgeOrnamentSets(models) {
   return {
     chidu: models?.chidu ?? null,
     yongdu: models?.yongdu ?? null,
-    japsang: models?.japsang ?? null,   // 네 종 [대당사부, 손행자, 저팔계, 사화상]
+    japsang: models?.japsang ?? null,   // 일곱 종 [대당사부, 손행자, 저팔계, 사화상, 이귀박, 이구룡, 마화상]
     material: ornamentClay(),
   };
 }
 
 /**
  * 추녀마루 위 잡상의 종류 번호. fromEave 는 처마 끝에서 몇 번째인지(0 이 맨 끝).
- * 어우야담 순서(대당사부·손행자·저팔계·사화상·마화상·삼살보살·이구룡…)의 앞 넷을 모델로 만들었고,
- * 다섯째부터(마화상·삼살보살·이구룡)는 모델이 없어서 승려형(사화상)·돼지형·원숭이형을 대신 쓴다는 뜻
+ * 순서는 『경복궁의 장식기와』(2023)가 정리한 어우야담 기록: 대당사부·손행자·저팔계·사화상·이귀박·이구룡·마화상 (근정전은 일곱 개라 전부 쓴다).
+ * 일곱을 넘는 칸이 있으면(다른 전각 실험용) 앞에서부터 다시 돌린다는 뜻
  */
 export function japsangKind(fromEave) {
-  return fromEave < 4 ? fromEave : [3, 2, 1][(fromEave - 4) % 3];
+  return fromEave % 7;
 }

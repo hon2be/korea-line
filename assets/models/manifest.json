@@ -23,138 +23,6 @@
       "note": "수막새 연주문 20 · 연판 8 · 자방 연자 7, 암막새 당초 덩굴은 일반 규범 기반 추정(근정전 막새 문양은 미확인). 재질은 three 에서 입힘"
     },
     {
-      "id": "yongdu",
-      "files": [
-        "yongdu-detail.glb",
-        "yongdu-mid.glb",
-        "yongdu-far.glb"
-      ],
-      "generator": "tools/blender/dragon_ornaments.py",
-      "seed": 11,
-      "blender": "5.2.3 LTS",
-      "tris": {
-        "detail": 5700,
-        "mid": 1720,
-        "far": 337
-      },
-      "units": "m",
-      "axes": "+Y 위 · 정면(코끝) +Z · 원점은 머리 틀 목 쪽(마루 끝에 박히는 자리)",
-      "uv": "상자 투영 미터 좌표",
-      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
-      "use": "추녀마루 끝 용두 (근정전 8 · 근정문 4 · 행각 등 합쳐 장면 24 안팎)",
-      "note": "재질은 three 쪽(library ornament-clay). 형태는 일반 규범과 로드뷰 실루엣 기반 추정 — 눈·이빨·수염·갈기·비늘 세부는 근거 없음"
-    },
-    {
-      "id": "chidu",
-      "files": [
-        "chidu-detail.glb",
-        "chidu-mid.glb",
-        "chidu-far.glb"
-      ],
-      "generator": "tools/blender/dragon_ornaments.py",
-      "seed": 16,
-      "blender": "5.2.3 LTS",
-      "tris": {
-        "detail": 6700,
-        "mid": 2018,
-        "far": 400
-      },
-      "units": "m",
-      "axes": "+Y 위 · 바깥 +X(머리는 -X, 즉 용마루 안쪽을 봄) · 원점은 몸통 바닥 가운데",
-      "uv": "상자 투영 미터 좌표",
-      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
-      "use": "용마루 양끝 취두 (장면 8 안팎)",
-      "note": "재질은 three 쪽(library ornament-clay). 형태는 일반 규범과 로드뷰 실루엣 기반 추정 — 눈·이빨·수염·갈기·비늘 세부는 근거 없음"
-    },
-    {
-      "id": "japsang-daedang",
-      "files": [
-        "japsang-daedang-detail.glb",
-        "japsang-daedang-mid.glb",
-        "japsang-daedang-far.glb"
-      ],
-      "tris": {
-        "detail": 2600,
-        "mid": 750,
-        "far": 180
-      },
-      "generator": "tools/blender/japsang.py",
-      "seed": 21,
-      "blender": "5.2.3 LTS",
-      "units": "m",
-      "axes": "+Y 위 · 정면 +Z · 원점은 받침 바닥 가운데",
-      "uv": "상자 투영 미터 좌표",
-      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
-      "use": "추녀마루 위 잡상 줄(근정전 상·하층 추녀마루 하나에 7, 장면 합계 96 안팎)",
-      "note": "종류와 순서는 어우야담 기록(대당사부·손행자·저팔계·사화상…). 얼굴·손에 든 물건·자세는 일반 규범과 추정, 크기는 높이 0.6m 로 자료(손행자 약 40cm, 나머지 28~32cm)보다 키웠다"
-    },
-    {
-      "id": "japsang-sonhaeng",
-      "files": [
-        "japsang-sonhaeng-detail.glb",
-        "japsang-sonhaeng-mid.glb",
-        "japsang-sonhaeng-far.glb"
-      ],
-      "tris": {
-        "detail": 2598,
-        "mid": 748,
-        "far": 180
-      },
-      "generator": "tools/blender/japsang.py",
-      "seed": 21,
-      "blender": "5.2.3 LTS",
-      "units": "m",
-      "axes": "+Y 위 · 정면 +Z · 원점은 받침 바닥 가운데",
-      "uv": "상자 투영 미터 좌표",
-      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
-      "use": "추녀마루 위 잡상 줄(근정전 상·하층 추녀마루 하나에 7, 장면 합계 96 안팎)",
-      "note": "종류와 순서는 어우야담 기록(대당사부·손행자·저팔계·사화상…). 얼굴·손에 든 물건·자세는 일반 규범과 추정, 크기는 높이 0.6m 로 자료(손행자 약 40cm, 나머지 28~32cm)보다 키웠다"
-    },
-    {
-      "id": "japsang-jeopal",
-      "files": [
-        "japsang-jeopal-detail.glb",
-        "japsang-jeopal-mid.glb",
-        "japsang-jeopal-far.glb"
-      ],
-      "tris": {
-        "detail": 2600,
-        "mid": 750,
-        "far": 180
-      },
-      "generator": "tools/blender/japsang.py",
-      "seed": 21,
-      "blender": "5.2.3 LTS",
-      "units": "m",
-      "axes": "+Y 위 · 정면 +Z · 원점은 받침 바닥 가운데",
-      "uv": "상자 투영 미터 좌표",
-      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
-      "use": "추녀마루 위 잡상 줄(근정전 상·하층 추녀마루 하나에 7, 장면 합계 96 안팎)",
-      "note": "종류와 순서는 어우야담 기록(대당사부·손행자·저팔계·사화상…). 얼굴·손에 든 물건·자세는 일반 규범과 추정, 크기는 높이 0.6m 로 자료(손행자 약 40cm, 나머지 28~32cm)보다 키웠다"
-    },
-    {
-      "id": "japsang-sahwa",
-      "files": [
-        "japsang-sahwa-detail.glb",
-        "japsang-sahwa-mid.glb",
-        "japsang-sahwa-far.glb"
-      ],
-      "tris": {
-        "detail": 2600,
-        "mid": 750,
-        "far": 180
-      },
-      "generator": "tools/blender/japsang.py",
-      "seed": 21,
-      "blender": "5.2.3 LTS",
-      "units": "m",
-      "axes": "+Y 위 · 정면 +Z · 원점은 받침 바닥 가운데",
-      "uv": "상자 투영 미터 좌표",
-      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
-      "use": "추녀마루 위 잡상 줄(근정전 상·하층 추녀마루 하나에 7, 장면 합계 96 안팎)",
-      "note": "종류와 순서는 어우야담 기록(대당사부·손행자·저팔계·사화상…). 얼굴·손에 든 물건·자세는 일반 규범과 추정, 크기는 높이 0.6m 로 자료(손행자 약 40cm, 나머지 28~32cm)보다 키웠다"
-    },
-    {
       "id": "ridgecap",
       "files": [
         "ridgecap-detail.glb"
@@ -307,6 +175,204 @@
       "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(정점 AO 흑백)",
       "use": "근정전 월대 난간 엄지기둥 위 서수 (이리(늑대·승냥이 계열)). 3종을 난간 방향별로 섞어 96개 (InstancedMesh, 상세 · 중간 · 단순 LOD)",
       "note": "높이 약 0.66m(로드뷰 사진 비례 재측정, 추정). 종류(해치·말·이리)는 경복궁영건일기(1867.10.9) 서수 목록에 근거, 모양은 추정. 재질은 three 에서 입힌다. Draco 안 씀"
+    },
+    {
+      "id": "japsang-daedang",
+      "files": [
+        "japsang-daedang-detail.glb",
+        "japsang-daedang-mid.glb",
+        "japsang-daedang-far.glb"
+      ],
+      "tris": {
+        "detail": 2600,
+        "mid": 750,
+        "far": 180
+      },
+      "generator": "tools/blender/japsang.py",
+      "seed": 21,
+      "blender": "5.2.3 LTS",
+      "units": "m",
+      "axes": "+Y 위 · 정면 +Z · 원점은 받침 바닥 가운데",
+      "uv": "상자 투영 미터 좌표",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "추녀마루 위 잡상 줄(근정전 상·하층 추녀마루 하나에 7, 장면 합계 96 안팎)",
+      "note": "종류와 순서는 경복궁의 장식기와(2023) p.075-076 의 어우야담 정리: 대당사부·손행자·저팔계·사화상·이귀박·이구룡·마화상(근정전 7개). 이귀박은 눈 없음+여러 갈래 뿔, 이구룡은 튀어나온 눈+뿔+등 돌기, 마화상은 고개 숙임+화염(보고서 서술). 손에 든 물건은 보고서에 없어 서유기 도상 추정, 얼굴·옷 세부도 추정. 모델은 높이 0.6~0.76m 로 구웠고 실물(306~322mm, 손행자 약 400mm)에 맞추는 배율은 지붕 쪽에서 준다"
+    },
+    {
+      "id": "japsang-sonhaeng",
+      "files": [
+        "japsang-sonhaeng-detail.glb",
+        "japsang-sonhaeng-mid.glb",
+        "japsang-sonhaeng-far.glb"
+      ],
+      "tris": {
+        "detail": 2598,
+        "mid": 748,
+        "far": 180
+      },
+      "generator": "tools/blender/japsang.py",
+      "seed": 21,
+      "blender": "5.2.3 LTS",
+      "units": "m",
+      "axes": "+Y 위 · 정면 +Z · 원점은 받침 바닥 가운데",
+      "uv": "상자 투영 미터 좌표",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "추녀마루 위 잡상 줄(근정전 상·하층 추녀마루 하나에 7, 장면 합계 96 안팎)",
+      "note": "종류와 순서는 경복궁의 장식기와(2023) p.075-076 의 어우야담 정리: 대당사부·손행자·저팔계·사화상·이귀박·이구룡·마화상(근정전 7개). 이귀박은 눈 없음+여러 갈래 뿔, 이구룡은 튀어나온 눈+뿔+등 돌기, 마화상은 고개 숙임+화염(보고서 서술). 손에 든 물건은 보고서에 없어 서유기 도상 추정, 얼굴·옷 세부도 추정. 모델은 높이 0.6~0.76m 로 구웠고 실물(306~322mm, 손행자 약 400mm)에 맞추는 배율은 지붕 쪽에서 준다"
+    },
+    {
+      "id": "japsang-jeopal",
+      "files": [
+        "japsang-jeopal-detail.glb",
+        "japsang-jeopal-mid.glb",
+        "japsang-jeopal-far.glb"
+      ],
+      "tris": {
+        "detail": 2600,
+        "mid": 750,
+        "far": 180
+      },
+      "generator": "tools/blender/japsang.py",
+      "seed": 21,
+      "blender": "5.2.3 LTS",
+      "units": "m",
+      "axes": "+Y 위 · 정면 +Z · 원점은 받침 바닥 가운데",
+      "uv": "상자 투영 미터 좌표",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "추녀마루 위 잡상 줄(근정전 상·하층 추녀마루 하나에 7, 장면 합계 96 안팎)",
+      "note": "종류와 순서는 경복궁의 장식기와(2023) p.075-076 의 어우야담 정리: 대당사부·손행자·저팔계·사화상·이귀박·이구룡·마화상(근정전 7개). 이귀박은 눈 없음+여러 갈래 뿔, 이구룡은 튀어나온 눈+뿔+등 돌기, 마화상은 고개 숙임+화염(보고서 서술). 손에 든 물건은 보고서에 없어 서유기 도상 추정, 얼굴·옷 세부도 추정. 모델은 높이 0.6~0.76m 로 구웠고 실물(306~322mm, 손행자 약 400mm)에 맞추는 배율은 지붕 쪽에서 준다"
+    },
+    {
+      "id": "japsang-sahwa",
+      "files": [
+        "japsang-sahwa-detail.glb",
+        "japsang-sahwa-mid.glb",
+        "japsang-sahwa-far.glb"
+      ],
+      "tris": {
+        "detail": 2600,
+        "mid": 750,
+        "far": 180
+      },
+      "generator": "tools/blender/japsang.py",
+      "seed": 21,
+      "blender": "5.2.3 LTS",
+      "units": "m",
+      "axes": "+Y 위 · 정면 +Z · 원점은 받침 바닥 가운데",
+      "uv": "상자 투영 미터 좌표",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "추녀마루 위 잡상 줄(근정전 상·하층 추녀마루 하나에 7, 장면 합계 96 안팎)",
+      "note": "종류와 순서는 경복궁의 장식기와(2023) p.075-076 의 어우야담 정리: 대당사부·손행자·저팔계·사화상·이귀박·이구룡·마화상(근정전 7개). 이귀박은 눈 없음+여러 갈래 뿔, 이구룡은 튀어나온 눈+뿔+등 돌기, 마화상은 고개 숙임+화염(보고서 서술). 손에 든 물건은 보고서에 없어 서유기 도상 추정, 얼굴·옷 세부도 추정. 모델은 높이 0.6~0.76m 로 구웠고 실물(306~322mm, 손행자 약 400mm)에 맞추는 배율은 지붕 쪽에서 준다"
+    },
+    {
+      "id": "japsang-igwibak",
+      "files": [
+        "japsang-igwibak-detail.glb",
+        "japsang-igwibak-mid.glb",
+        "japsang-igwibak-far.glb"
+      ],
+      "tris": {
+        "detail": 2600,
+        "mid": 750,
+        "far": 180
+      },
+      "generator": "tools/blender/japsang.py",
+      "seed": 21,
+      "blender": "5.2.3 LTS",
+      "units": "m",
+      "axes": "+Y 위 · 정면 +Z · 원점은 받침 바닥 가운데",
+      "uv": "상자 투영 미터 좌표",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "추녀마루 위 잡상 줄(근정전 상·하층 추녀마루 하나에 7, 장면 합계 96 안팎)",
+      "note": "종류와 순서는 경복궁의 장식기와(2023) p.075-076 의 어우야담 정리: 대당사부·손행자·저팔계·사화상·이귀박·이구룡·마화상(근정전 7개). 이귀박은 눈 없음+여러 갈래 뿔, 이구룡은 튀어나온 눈+뿔+등 돌기, 마화상은 고개 숙임+화염(보고서 서술). 손에 든 물건은 보고서에 없어 서유기 도상 추정, 얼굴·옷 세부도 추정. 모델은 높이 0.6~0.76m 로 구웠고 실물(306~322mm, 손행자 약 400mm)에 맞추는 배율은 지붕 쪽에서 준다"
+    },
+    {
+      "id": "japsang-igurong",
+      "files": [
+        "japsang-igurong-detail.glb",
+        "japsang-igurong-mid.glb",
+        "japsang-igurong-far.glb"
+      ],
+      "tris": {
+        "detail": 2600,
+        "mid": 750,
+        "far": 179
+      },
+      "generator": "tools/blender/japsang.py",
+      "seed": 21,
+      "blender": "5.2.3 LTS",
+      "units": "m",
+      "axes": "+Y 위 · 정면 +Z · 원점은 받침 바닥 가운데",
+      "uv": "상자 투영 미터 좌표",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "추녀마루 위 잡상 줄(근정전 상·하층 추녀마루 하나에 7, 장면 합계 96 안팎)",
+      "note": "종류와 순서는 경복궁의 장식기와(2023) p.075-076 의 어우야담 정리: 대당사부·손행자·저팔계·사화상·이귀박·이구룡·마화상(근정전 7개). 이귀박은 눈 없음+여러 갈래 뿔, 이구룡은 튀어나온 눈+뿔+등 돌기, 마화상은 고개 숙임+화염(보고서 서술). 손에 든 물건은 보고서에 없어 서유기 도상 추정, 얼굴·옷 세부도 추정. 모델은 높이 0.6~0.76m 로 구웠고 실물(306~322mm, 손행자 약 400mm)에 맞추는 배율은 지붕 쪽에서 준다"
+    },
+    {
+      "id": "japsang-mahwa",
+      "files": [
+        "japsang-mahwa-detail.glb",
+        "japsang-mahwa-mid.glb",
+        "japsang-mahwa-far.glb"
+      ],
+      "tris": {
+        "detail": 2599,
+        "mid": 749,
+        "far": 179
+      },
+      "generator": "tools/blender/japsang.py",
+      "seed": 21,
+      "blender": "5.2.3 LTS",
+      "units": "m",
+      "axes": "+Y 위 · 정면 +Z · 원점은 받침 바닥 가운데",
+      "uv": "상자 투영 미터 좌표",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "추녀마루 위 잡상 줄(근정전 상·하층 추녀마루 하나에 7, 장면 합계 96 안팎)",
+      "note": "종류와 순서는 경복궁의 장식기와(2023) p.075-076 의 어우야담 정리: 대당사부·손행자·저팔계·사화상·이귀박·이구룡·마화상(근정전 7개). 이귀박은 눈 없음+여러 갈래 뿔, 이구룡은 튀어나온 눈+뿔+등 돌기, 마화상은 고개 숙임+화염(보고서 서술). 손에 든 물건은 보고서에 없어 서유기 도상 추정, 얼굴·옷 세부도 추정. 모델은 높이 0.6~0.76m 로 구웠고 실물(306~322mm, 손행자 약 400mm)에 맞추는 배율은 지붕 쪽에서 준다"
+    },
+    {
+      "id": "yongdu",
+      "files": [
+        "yongdu-detail.glb",
+        "yongdu-mid.glb",
+        "yongdu-far.glb"
+      ],
+      "generator": "tools/blender/dragon_ornaments.py",
+      "seed": 11,
+      "blender": "5.2.3 LTS",
+      "tris": {
+        "detail": 5000,
+        "mid": 1500,
+        "far": 340
+      },
+      "units": "m",
+      "axes": "+Y 위 · 정면(코끝) +Z · 원점은 머리 뒤쪽 아래(추녀마루 끝에 앉는 자리)",
+      "uv": "상자 투영 미터 좌표",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "추녀마루 끝 용두 (근정전 상·하층 8로 추정 · 근정문 4 · 행각 등 합쳐 장면 24 안팎)",
+      "note": "1유형(입 벌려 이빨 · 이마 뿔 없음, 국립고궁박물관 근정전 수습 용두). 실측 높이 345 · 너비 490 · 두께 127mm 에 맞춰 길이 0.5m · 머리 높이 0.3m 로 구웠고(볼 때문에 두께는 약 0.2m) 배율 없이 쓴다. 수염은 자료가 없어 뺐다. 눈 · 비늘 · 갈기 세부와 근정전 용두의 실제 크기(수습품이 근정전 것인지 포함)는 추정"
+    },
+    {
+      "id": "chidu",
+      "files": [
+        "chidu-detail.glb",
+        "chidu-mid.glb",
+        "chidu-far.glb"
+      ],
+      "generator": "tools/blender/dragon_ornaments.py",
+      "seed": 16,
+      "blender": "5.2.3 LTS",
+      "tris": {
+        "detail": 6000,
+        "mid": 1800,
+        "far": 400
+      },
+      "units": "m",
+      "axes": "+Y 위 · 바깥 +X(머리는 -X, 즉 용마루 안쪽을 봄) · 원점은 받침 바닥 가운데 · 판 두께는 Z",
+      "uv": "상자 투영 미터 좌표",
+      "attributes": "POSITION NORMAL TEXCOORD_0 COLOR_0(기본색 × 정점 AO, 선형 RGB)",
+      "use": "근정전 상층 용마루 양끝 취두 2개(하층은 없음)",
+      "note": "3유형(근정전): 마루를 물지 않고 끝에 서며 하단 받침 위 중심부에 용머리, 위로 몸통 · 꼬리 · 여의주, 옆면 용문. 높이 1.5m · 길이 1.2m · 두께 0.3m 는 숭례문(1.135~1.47m) · 태안(1.03m) 자료로 잡은 추정치이고 근정전 실측은 미확인. 얼굴이 안쪽(용마루 쪽)을 본다는 것은 일반형에서 온 추정(근정전 방향은 본문에 없음). 용문 · 등 갈기 · 여의주 불꽃 모양과 검파(칼자루, 태안 출토품이라 뺌)는 근거 없음. 재질은 three 쪽(library ornament-clay), 색은 지붕 기와 계열 회청색"
     }
   ]
 }

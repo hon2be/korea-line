@@ -48,12 +48,12 @@ export const PARTS = {
     exports: ['ridgeOrnamentSets', 'japsangKind'],
     load: () => import('./structure/roof-ornament.js'),
     usedBy: [1],
-    // 모양은 tools/blender/dragon_ornaments.py(용두·취두) · japsang.py(잡상 네 종). 읽힌 종류만 쓰고 나머지는 옛 코드 모델로 돌아간다
-    params: { seed: 'int (블렌더 스크립트 인자)', japsangKind: [0, 1, 2, 3] },
+    // 모양은 tools/blender/dragon_ornaments.py(용두·취두) · japsang.py(잡상 일곱 종). 읽힌 종류만 쓰고 나머지는 옛 코드 모델로 돌아간다
+    params: { seed: 'int (블렌더 스크립트 인자)', japsangKind: [0, 1, 2, 3, 4, 5, 6] },
     lod: { near: { maxDist: 45 }, mid: { maxDist: 120 }, far: {} },
     instancing: 'instanced',
     requires: ['material/ornament-clay', 'model:yongdu', 'model:chidu', 'model:japsang-*'],
-    tris: { yongdu: { near: 5700, mid: 1720, far: 337 }, chidu: { near: 6700, mid: 2018, far: 400 }, japsang: { near: 2600, mid: 750, far: 180 } },
+    tris: { yongdu: { near: 5000, mid: 1500, far: 340 }, chidu: { near: 6000, mid: 1800, far: 400 }, japsang: { near: 2600, mid: 750, far: 180 } },
   },
   'roof-makse': {
     category: 'architecture', kind: 'model', name: '막새 한 쌍 (수막새 연화문 · 암막새 당초문, 블렌더 모델)',
