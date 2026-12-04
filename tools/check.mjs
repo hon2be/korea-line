@@ -316,6 +316,54 @@ const keyFiles = [...walk('src'), ...walk('tools'), ...walk('assets/weather'), .
 const keyLeaks = keyFiles.filter((f) => KEYLIKE.test(read(f)));
 add('C28', 'R30', keyLeaks.length ? 'FAIL' : 'PASS', keyLeaks.length ? `기상청 인증키로 보이는 문자열: ${keyLeaks.join(', ')}` : '기상청 인증키로 보이는 문자열 없음 (키는 환경변수로만)');
 
+
+// ---------- 야경 광원 (R31) ----------
+// 완성(done) 명소는 src/stages/<id>-night.js 에 NIGHT_LIGHTS 를 선언해야 한다: 3종 이상 · 색 계열 2가지 이상 · 근거 · 원경 불빛.
+// 선언이 밤 렌더를 실제로 몬다는 것(명소 파일이 불러 씀)도 본다. 아직 done 이 아닌 명소는 경고만 낸다는 뜻
+{
+  const { KINDS, familyOf, flickerAt } = await import(pathToFileURL(join(ROOT, 'src/library/lighting/night-kinds.js')).href);
+  // 깜빡임은 시뮬레이션 위상의 정수배 sin 이라야 하루가 접히는 자리(위상 40π)에서 값이 튀지 않는다는 뜻
+  const badFlicker = Object.entries(KINDS).filter(([, k]) => k.flicker && (!Number.isInteger(k.flicker.k) || Math.abs(flickerAt(k.flicker, 1.234, 0.3) - flickerAt(k.flicker, 1.234 + 40 * Math.PI, 0.3)) > 1e-6)).map(([id]) => id);
+  if (badFlicker.length) add('C29', 'R31', 'FAIL', `깜빡임이 위상 주기(40π)에서 이어지지 않는 종류: ${badFlicker.join(', ')}`);
+  const doneIds = rows.filter((l) => /done:\s*true/.test(l)).map((l) => l.match(/id:\s*'([a-z0-9-]+)'/)?.[1]).filter(Boolean);
+  const allIds = rows.map((l) => l.match(/id:\s*'([a-z0-9-]+)'/)?.[1] ?? l.match(/\[\s*'([a-z0-9-]+)'/)?.[1]).filter(Boolean);
+  const GRADES = new Set(['확인', '추정', '미확인']);
+  const noDecl = [];
+  for (const id of allIds) {
+    const f = `src/stages/${id}-night.js`;
+    const isDone = doneIds.includes(id);
+    if (!existsSync(join(ROOT, f))) { if (!isDone) noDecl.push(id); else add('C29', 'R31', 'FAIL', `${id} 는 완성인데 ${f}(NIGHT_LIGHTS 선언)가 없음`); continue; }
+    let list = null;
+    try { list = (await import(pathToFileURL(join(ROOT, f)).href)).NIGHT_LIGHTS; } catch (e) { add('C29', 'R31', 'FAIL', `${f} 를 읽지 못함: ${e.message}`); continue; }
+    const problems = [];
+    if (!Array.isArray(list) || !list.length) problems.push('NIGHT_LIGHTS 가 비어 있음');
+    else {
+      const kinds = new Set(list.map((x) => x.kind));
+      const families = new Set(list.map((x) => familyOf(x)).filter(Boolean));
+      const unknown = list.filter((x) => !KINDS[x.kind]);
+      const noEvidence = list.filter((x) => typeof x.evidence !== 'string' || x.evidence.trim().length < 20 || !GRADES.has(x.grade));
+      const noCount = list.filter((x) => !(x.count > 0 || x.area > 0));
+      const sure = list.filter((x) => x.grade === '확인');
+      const noUrl = sure.filter((x) => !/https?:\/\//.test(x.evidence));
+      if (kinds.size < 3) problems.push(`광원 종류 ${kinds.size}종 (3종 이상이어야 함)`);
+      if (families.size < 2) problems.push(`색 계열 ${families.size}가지 (따뜻함·차가움 등 2가지 이상이어야 함)`);
+      if (!list.some((x) => KINDS[x.kind]?.far || x.far)) problems.push('원경 불빛(far) 항목이 없음');
+      if (!sure.length) problems.push('근거가 확인(출처 URL)된 광원이 하나도 없음');
+      if (unknown.length) problems.push(`종류표에 없는 kind: ${unknown.map((x) => x.kind).join(', ')}`);
+      if (noEvidence.length) problems.push(`evidence·grade(확인/추정/미확인) 가 빠진 항목: ${noEvidence.map((x) => x.id ?? x.kind).join(', ')}`);
+      if (noCount.length) problems.push(`count/area 가 빠진 항목: ${noCount.map((x) => x.id ?? x.kind).join(', ')}`);
+      if (noUrl.length) problems.push(`grade 가 확인인데 출처 URL 이 없는 항목: ${noUrl.map((x) => x.id ?? x.kind).join(', ')}`);
+      // 선언이 실제 렌더로 이어지는지: 명소 진입 파일이 선언 파일을 불러 addLights 에 넘겨야 한다는 뜻
+      const entry = existsSync(join(ROOT, `src/stages/${id}.js`)) ? read(`src/stages/${id}.js`) : '';
+      if (!entry.includes(`${id}-night.js`) || !/addLights\s*\(/.test(entry)) problems.push(`src/stages/${id}.js 가 ${id}-night.js 를 불러 addLights 로 렌더하지 않음`);
+      if (!problems.length) add('C29', 'R31', 'PASS', `${id}: 광원 ${kinds.size}종 · 색 계열 ${[...families].join('·')} · 원경 있음 · 근거 ${list.length}건(확인 ${sure.length})`);
+    }
+    if (problems.length) add('C29', 'R31', isDone ? 'FAIL' : 'WARN', `${id}: ${problems.join(' / ')}`);
+  }
+  if (noDecl.length) add('C29', 'R31', 'WARN', `nightLights 선언이 아직 없는 명소 ${noDecl.length}곳 (done 이 되기 전에 src/stages/<id>-night.js 를 만들어야 함): ${noDecl.slice(0, 4).join(', ')} …`);
+  // 야경 프레임워크가 실시계·난수를 안 쓰는지는 C26 이 src/render 전체로 이미 본다. 스모크 야간 샷(tools/smoke.mjs)은 푸시 직전 훅에서 돈다
+}
+
 // ---------- 출력 ----------
 const mark = { PASS: '✓', FAIL: '✗', WARN: '!' };
 for (const r of results) console.log(`${mark[r.status]} ${r.id} [${r.rule}] ${r.msg}`);

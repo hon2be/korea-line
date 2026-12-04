@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, vec4 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAYER } from './globals.js';
+import { applyAmbientFloor } from './night.js';
 
 const MAX_FAR = 650;
 const SPLITS = [17, 62, 200, MAX_FAR];
@@ -68,6 +69,7 @@ export function createLighting({ scene, camera, renderer, atmosphere }) {
       hemi.color.copy(p.hemiSky);
       hemi.groundColor.copy(p.hemiGround);
       hemi.intensity = p.hemiIntensity;
+      applyAmbientFloor(p, hemi);   // 달 없는 밤에도 남는 최소 환경광(해가 지평선 위면 0 이라 낮 화면은 그대로라는 뜻)
       scene.environmentIntensity = 0.55;
     },
     /** Once per frame, before rendering, so extra cameras (lake mirror) don't redraw the cascades. */

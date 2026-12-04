@@ -13,6 +13,8 @@ import {
   deumeGeo, hyangroGeo,
 } from './parts.js';
 import { seosuModelLods, seosuKind } from '../library/structure/statue-seosu.js';
+import { createNight, heightSampler } from '../render/night.js';
+import { NIGHT_LIGHTS } from './geunjeongjeon-night.js';
 import {
   bevelGeo, lodChunks, seosuDetailGeo, seosuFarGeo, balusterSegGeo, pumgyeShapeGeo, pumgyeTabGeos, bonghwangGeo, isuGeo,
 } from './parts-detail.js';
@@ -28,7 +30,7 @@ const HALL_UPPER = {
   colH: 4.1, ovh: 5.0, rise: 4.6, scale: 0.85, pad: false, lift: 0.9, swell: 0.7, kx: 1.4, plaque: {}, nearWindows: true,
 };
 
-export function build({ textures }) {
+export function build({ textures, atmosphere }) {
   const root = new THREE.Group();
   root.name = 'geunjeongjeon';
 
@@ -322,6 +324,13 @@ export function build({ textures }) {
   // 산·숲·나무·근경 소품은 scenery.js 에서 한꺼번에 짓는다는 뜻
   root.add(buildScenery({ textures, M }));
 
+  // ---------- 밤 광원: 선언(geunjeongjeon-night.js)대로 얹는다. 낮엔 통째로 숨어서 낮 화면은 그대로라는 뜻 ----------
+  const night = createNight({ atmosphere });
+  const far = root.getObjectByName('far-scenery');
+  root.updateMatrixWorld(true);
+  night.addLights(NIGHT_LIGHTS, { heightAt: heightSampler(far ? far.children : [], { cell: 250, fallback: 0 }) });
+  root.add(night.root, night.lights);
+
   const focus = {
     center: new THREE.Vector3(0, 11, 0),
     size: 64,
@@ -345,5 +354,5 @@ export function build({ textures }) {
       { pos: new THREE.Vector3(31, 5.6, 40.5), look: new THREE.Vector3(17, 10.5, 14) },
     ],
   };
-  return { root, focus };
+  return { root, focus, update: () => night.update() };
 }

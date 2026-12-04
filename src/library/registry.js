@@ -122,6 +122,31 @@ export const PARTS = {
     requires: ['model:saraehead', 'model:chunyeohead'],
     tris: { near: 984, mid: 176 },
   },
+  'night-kinds': {
+    category: 'lighting', kind: 'data', name: '야경 광원 종류표 (등롱·횃불·석등·가로등·창불빛·네온·차량·배·원경 도시, 색온도·번짐·깜빡임)',
+    path: 'lighting/night-kinds.js',
+    exports: ['KINDS', 'kelvinToSrgb', 'familyOf', 'lightColor', 'flickerAt'],
+    load: () => import('./lighting/night-kinds.js'),
+    usedBy: [1],
+    // 순수 데이터. 명소는 nightLights 선언(src/stages/<id>-night.js)에서 종류 id 를 고르고 근거를 적는다 (R31). 렌더는 src/render/night.js 가 맡는다
+    params: { kind: 'KINDS 의 id', kelvin: [1000, 12000], color: 'sRGB[3]', points: '[{x,y,z,s?,seed?,yaw?}] 또는 ({heightAt})=>points' },
+    lod: {},
+    instancing: 'instanced',
+    requires: [],
+    tris: null,
+  },
+  'lantern-cheongsa': {
+    category: 'structure', kind: 'geometry', name: '청사초롱 · 초롱 든 사람 실루엣 (정점색, 발광은 night.js)',
+    path: 'structure/lantern-cheongsa.js',
+    exports: ['cheongsaLanternGeo', 'lanternBearerGeo', 'BEARER_HAND'],
+    load: () => import('./structure/lantern-cheongsa.js'),
+    usedBy: [1],
+    params: {},
+    lod: {},
+    instancing: 'instanced',
+    requires: ['lighting/night-kinds'],
+    tris: { lantern: 0, bearer: 0 },
+  },
 };
 
 // 재질은 부품이 직접 만들지 않고 requires 로 가리킨다. 파일은 material/ 에 있다
