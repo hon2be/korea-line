@@ -39,7 +39,7 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .card-name { margin: 6px 0 2px; font-family: var(--serif); font-weight: 700; font-size: clamp(26px, 3.6vw, 44px); letter-spacing: 0.02em; }
 .card-place { margin: 0; font-size: 13px; color: var(--ink-dim); letter-spacing: 0.06em; }
 
-#clock { white-space: pre-line; text-align: right; line-height: 1.7; position: absolute; right: clamp(20px, 3vw, 44px); bottom: clamp(52px, 6vw, 70px); font-size: 13px; letter-spacing: 0.14em; color: var(--ink-dim); }
+#clock { white-space: pre-line; text-align: right; line-height: 1.7; position: absolute; right: clamp(20px, 3vw, 44px); bottom: clamp(52px, 6vw, 70px); font-size: 13px; letter-spacing: 0.14em; color: var(--ink-dim); text-shadow: 0 0 3px rgba(0,0,0,0.8), 0 0 9px rgba(0,0,0,0.65), 0 1px 2px rgba(0,0,0,0.8); }
 
 #stage-dots { position: absolute; right: clamp(20px, 3vw, 44px); top: clamp(22px, 3vw, 44px); display: flex; gap: 5px; pointer-events: auto; }
 #stage-dots button {

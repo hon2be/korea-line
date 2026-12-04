@@ -1,0 +1,82 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "00",
+      "resultMsg": "NORMAL_SERVICE"
+    },
+    "body": {
+      "dataType": "JSON",
+      "items": {
+        "item": [
+          {
+            "baseDate": "20261204",
+            "baseTime": "1400",
+            "category": "PTY",
+            "nx": 60,
+            "ny": 127,
+            "obsrValue": "0"
+          },
+          {
+            "baseDate": "20261204",
+            "baseTime": "1400",
+            "category": "REH",
+            "nx": 60,
+            "ny": 127,
+            "obsrValue": "35"
+          },
+          {
+            "baseDate": "20261204",
+            "baseTime": "1400",
+            "category": "RN1",
+            "nx": 60,
+            "ny": 127,
+            "obsrValue": "0"
+          },
+          {
+            "baseDate": "20261204",
+            "baseTime": "1400",
+            "category": "T1H",
+            "nx": 60,
+            "ny": 127,
+            "obsrValue": "2.1"
+          },
+          {
+            "baseDate": "20261204",
+            "baseTime": "1400",
+            "category": "UUU",
+            "nx": 60,
+            "ny": 127,
+            "obsrValue": "3.96"
+          },
+          {
+            "baseDate": "20261204",
+            "baseTime": "1400",
+            "category": "VEC",
+            "nx": 60,
+            "ny": 127,
+            "obsrValue": "315"
+          },
+          {
+            "baseDate": "20261204",
+            "baseTime": "1400",
+            "category": "VVV",
+            "nx": 60,
+            "ny": 127,
+            "obsrValue": "-3.96"
+          },
+          {
+            "baseDate": "20261204",
+            "baseTime": "1400",
+            "category": "WSD",
+            "nx": 60,
+            "ny": 127,
+            "obsrValue": "5.6"
+          }
+        ]
+      },
+      "pageNo": 1,
+      "numOfRows": 10,
+      "totalCount": 8
+    }
+  }
+}

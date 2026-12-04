@@ -57,11 +57,12 @@ export function createHud({ onPick, enabled = true }) {
       $('lt-place').textContent = s.place + tag;
     },
     /** 시간대 문구와 한국시 시계를 갱신한다. 글자가 바뀔 때만 DOM 을 건드린다는 뜻 */
-    setClock(p) {
+    setClock(p, weatherText = '') {
       const label = clockLabel(p.sunAlt, p.kstHours < 12);
       const kst = kstLabel(p.date, p.kstHours);
       const moon = `달 ${p.moonAlt > 0 ? '떠 있음' : '아래'} · 밝기 ${Math.round(p.moonIllum * 100)}%`;
-      const text = `${label} · ${kst}\n해 고도 ${p.sunAlt.toFixed(1)}° · ${moon}`;
+      // 날씨 줄은 작게 한 줄 더 붙인다는 뜻
+      const text = `${label} · ${kst}\n해 고도 ${p.sunAlt.toFixed(1)}° · ${moon}${weatherText ? `\n${weatherText}` : ''}`;
       if (text === lastClock) return;
       lastClock = text;
       $('clock-label').textContent = text;

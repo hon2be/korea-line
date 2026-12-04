@@ -126,7 +126,7 @@ const dayOfYear = (dateStr) => {
   return (Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86400000;
 };
 
-export function createTimeOfDay({ date = DEFAULT_DATE, kst = null, track = 0.06, speed = 1 } = {}) {
+export function createTimeOfDay({ date = DEFAULT_DATE, kst = null, track = 0.06, speed = 1, liveStartMs = null, shape = null } = {}) {
   const linear = KEYS.map((k) => {
     const out = { ...k };
     for (const name of COLOR_KEYS) out[name] = new THREE.Color(k[name]);   // THREE.Color 는 선형 RGB 로 쥔다는 뜻
@@ -144,7 +144,9 @@ export function createTimeOfDay({ date = DEFAULT_DATE, kst = null, track = 0.06,
     skyRows: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()],
   });
 
-  const state = { ms: 0, startMs: 0, held: 0, date, fixed: kst !== null, barAz: 240, barDate: '' };
+  // live 면 현재 한국시에서 시작해 실제 1초에 1초씩 흐른다는 뜻(speed 로 가속). fixed 면 date·kst 로 못박는다는 뜻
+  const live = liveStartMs !== null && kst === null;
+  const state = { ms: 0, startMs: 0, held: 0, date, fixed: kst !== null, live, barAz: 240, barDate: '' };
 
   const sunAltAt = (ms) => sunAt(ms).alt;
 
@@ -267,21 +269,26 @@ export function createTimeOfDay({ date = DEFAULT_DATE, kst = null, track = 0.06,
     params.date = kstNow.date;
     params.kstHours = kstNow.hours;
     params.moonAge = moonAgeDays(ms);
+    // 날씨가 하늘·빛·안개를 덮어쓰는 자리. 시각이 같고 날씨가 같으면 같은 값이라는 뜻
+    if (shape) shape(params);
   }
 
   function setClock(dateStr, kstHours) {
+    state.live = false;   // 손으로 시각을 맞추면 실시간은 풀린다는 뜻
     state.date = dateStr;
     state.ms = kstToUtcMs(dateStr, kstHours);
     state.held = 0;
     evaluate(state.ms);
   }
   function setTrack(t) {
+    state.live = false;
     state.ms = afternoonAt(state.date, elevOfTrack(t));
     state.held = 0;
     evaluate(state.ms);
   }
 
-  if (kst !== null) { setClock(date, kst); state.startMs = state.ms; }
+  if (live) { state.ms = liveStartMs; state.startMs = liveStartMs; evaluate(state.ms); }
+  else if (kst !== null) { setClock(date, kst); state.startMs = state.ms; }
   else { setTrack(track); state.startMs = state.ms; }
 
   /** 시간 흐름 빠르기: 황금빛 시간은 그대로, 한낮과 한밤은 감는다는 뜻 */
@@ -300,17 +307,26 @@ export function createTimeOfDay({ date = DEFAULT_DATE, kst = null, track = 0.06,
     setClock(dateStr, kstHours) { setClock(dateStr, kstHours); state.startMs = state.ms; },
     /** 명소에 들어설 때: URL 로 시각을 못박았으면 그대로, 아니면 명소가 정한 트랙 값으로 */
     restart(t) {
+      if (state.live) return;   // 실시간이면 명소를 옮겨도 시계는 그대로 간다는 뜻
       if (state.fixed) { state.ms = state.startMs; state.held = 0; evaluate(state.ms); }
       else setTrack(t);
     },
     update(dt) {
-      if (this.wantsHold) { state.held += dt * this.speed; return; }
-      const rate = BASE_RATE * this.speed * paceAt(params.sunAlt);
-      state.ms += dt * rate * 1000;
+      if (this.wantsHold) { state.held += dt * this.speed; evaluate(state.ms); return; }
+      // 실시간은 감지 않고 실제 속도로, 그 밖엔 한낮·한밤을 감는다는 뜻
+      const rate = state.live ? this.speed : BASE_RATE * this.speed * paceAt(params.sunAlt);
+      const step = dt * rate * 1000;
+      state.ms += step;
+      state.stepMs = step;
       evaluate(state.ms);
     },
+    /** 이번 프레임에 시뮬레이션이 흐른 초. 날씨 입자와 구름 이동이 이걸로 쌓인다는 뜻 */
+    get stepSec() { return (state.stepMs ?? 0) / 1000; },
+    /** 날씨가 바뀌는 중에도 하늘을 다시 계산하라는 뜻(시각은 그대로) */
+    refresh() { evaluate(state.ms); },
+    get live() { return state.live; },
     /** 저녁에 해가 -15도 밑으로 내려가면 거기서 멈춘다 */
-    get wantsHold() { return params.sunAlt < END_ELEV && params.kstHours > 12; },
+    get wantsHold() { return !state.live && params.sunAlt < END_ELEV && params.kstHours > 12; },
     /** 밤이 한참 머문 뒤 다음 컷에서 하루를 되감는다는 뜻 */
     get wantsNewDay() { return this.wantsHold && state.held > HOLD_SECONDS; },
     newDay() { state.ms = state.startMs; state.held = 0; evaluate(state.ms); },

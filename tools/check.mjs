@@ -279,6 +279,43 @@ if (!libFiles.length) {
   }
 }
 
+// ---------- 시계와 날씨 (R29, R30) ----------
+// 렌더 코드는 실시계·난수를 못 쓴다: 현재 시각은 clock.js 한 곳에서만 읽는다는 뜻
+const renderFiles = walk('src/render').filter((f) => f.endsWith('.js') && f !== 'src/render/clock.js');
+const NONDET = /Date\.now\s*\(|new\s+Date\(\s*\)|performance\.now\s*\(|Math\.random\s*\(/;
+const clockLeaks = renderFiles.filter((f) => NONDET.test(stripComments(read(f))));
+add('C26', 'R29', clockLeaks.length ? 'FAIL' : 'PASS', clockLeaks.length ? `src/render 에서 실시계·난수 사용(clock.js 만 허용): ${clockLeaks.join(', ')}` : `src/render ${renderFiles.length}개 파일이 실시계·난수를 안 씀 (현재 시각은 clock.js 한 곳)`);
+
+// 날씨 변환: 기상청 응답 픽스처가 네 상태로 정확히 갈리고, 격자와 base_time 규칙이 맞다는 뜻
+try {
+  const wm = await import(pathToFileURL(join(ROOT, 'src/render/weather-model.js')).href);
+  const want = { calm: 'calm', wind: 'wind', rain: 'rain', snow: 'snow' };
+  const wrong = [];
+  for (const [name, state] of Object.entries(want)) {
+    const f = `tools/fixtures/kma-ultrasrtncst-${name}.json`;
+    if (!existsSync(join(ROOT, f))) { wrong.push(`${name} 픽스처 없음`); continue; }
+    const got = wm.normalizeUltraSrtNcst(JSON.parse(read(f)));
+    if (!got || got.state !== state) wrong.push(`${name} → ${got?.state ?? '읽기 실패'}`);
+  }
+  if (wm.normalizeUltraSrtNcst(JSON.parse(read('tools/fixtures/kma-ultrasrtncst-error.json'))) !== null) wrong.push('오류 응답을 null 로 안 돌려줌');
+  const edge = [[{ ptyCode: 3, windMs: 0 }, 'snow'], [{ ptyCode: 2, windMs: 0 }, 'snow'], [{ ptyCode: 6, windMs: 0 }, 'snow'], [{ ptyCode: 5, windMs: 0 }, 'rain'], [{ ptyCode: 0, windMs: 3.9 }, 'calm'], [{ ptyCode: 0, windMs: 4.0 }, 'wind'], [{ ptyCode: 1, windMs: 12 }, 'rain']];
+  for (const [input, state] of edge) if (wm.classifyKma(input) !== state) wrong.push(`classify ${JSON.stringify(input)} → ${wm.classifyKma(input)}`);
+  const grid = wm.gridFromLatLon(37.5796, 126.977);
+  if (grid.nx !== 60 || grid.ny !== 127) wrong.push(`경복궁 격자 ${grid.nx},${grid.ny} (60,127 이어야 함)`);
+  const b1 = wm.baseTimeFor(Date.UTC(2026, 11, 4, 10, 30)), b2 = wm.baseTimeFor(Date.UTC(2026, 11, 3, 15, 20));
+  if (b1.baseTime !== '1800' || b2.baseDate !== '20261203' || b2.baseTime !== '2300') wrong.push('base_time 규칙(40분 미만이면 한 시간 전)');
+  add('C27', 'R29', wrong.length ? 'FAIL' : 'PASS', wrong.length ? `날씨 변환 오류: ${wrong.join(' · ')}` : '날씨 변환: 기상청 픽스처 4종·오류 응답·경계값·격자(60,127)·base_time 규칙 맞음');
+} catch (e) {
+  add('C27', 'R29', 'FAIL', `날씨 모듈을 읽지 못함: ${e.message}`);
+}
+
+// 기상청 인증키가 코드·문서·관측 파일에 박히지 않았다는 뜻(공개 저장소)
+const KEYLIKE = /(?:serviceKey|authKey|KMA_SERVICE_KEY)\s*[=:]\s*['"]?[A-Za-z0-9%+/=]{16,}/;
+const keyFiles = [...walk('src'), ...walk('tools'), ...walk('assets/weather'), ...walk('build-log'), ...walk('harness'), 'README.md']
+  .filter((f) => existsSync(join(ROOT, f)) && !BINARY.has(extname(f)) && !f.endsWith('baseline.json') && f !== 'tools/check.mjs');
+const keyLeaks = keyFiles.filter((f) => KEYLIKE.test(read(f)));
+add('C28', 'R30', keyLeaks.length ? 'FAIL' : 'PASS', keyLeaks.length ? `기상청 인증키로 보이는 문자열: ${keyLeaks.join(', ')}` : '기상청 인증키로 보이는 문자열 없음 (키는 환경변수로만)');
+
 // ---------- 출력 ----------
 const mark = { PASS: '✓', FAIL: '✗', WARN: '!' };
 for (const r of results) console.log(`${mark[r.status]} ${r.id} [${r.rule}] ${r.msg}`);

@@ -28,6 +28,7 @@ export function createAtmosphere({ renderer, scene, textures }) {
     fogDensity: g(0.0002), valleyDensity: g(0.0018),
     valleyBase: g(-30), valleyFalloff: g(1 / 19),
     cloudLit: g(new THREE.Color()), cloudShade: g(new THREE.Color()), cloudAmount: g(0.45),
+    overcast: g(0),                               // 날씨: 하늘 전체를 덮는 구름층(0 맑음 ~ 1 꽉 낌)
     cloudShift: g(new THREE.Vector2()),
     cloudShiftHigh: g(new THREE.Vector2()),       // 높은 구름(권운)이 흘러간 거리
     cloudShiftBar: g(new THREE.Vector2()),        // 낮게 깔린 띠구름이 흘러간 거리(띠 좌표계 기준)
@@ -170,6 +171,7 @@ export function createAtmosphere({ renderer, scene, textures }) {
       const veil = smoothstep(0.56, 0.86, streak).mul(smoothstep(0.05, 0.3, up)).mul(0.5).mul(body.oneMinus());
       col.assign(mix(col, u.cloudLit.mul(1.08).add(u.glow.mul(pow(mu, 4).mul(0.35))).add(u.moonColor.mul(u.cloudMoonLit).mul(0.06)), veil));
       cloudCover.assign(float(1).sub(cumAlpha.oneMinus().mul(veil.oneMinus())));
+
     }
 
     if (bars) {
@@ -190,6 +192,19 @@ export function createAtmosphere({ renderer, scene, textures }) {
       cloudCover.assign(float(1).sub(cloudCover.oneMinus().mul(barAlpha.oneMinus())));
     }
 
+    if (clouds) {
+      // 비·눈이 오는 날: 하늘 전체를 덮는 회색 구름층. 띠구름까지 다 그린 뒤에 덮어서 띠구름이 비쳐 나오지 않게 한다는 뜻.
+      // 결은 느리게 흐르고 위쪽일수록 두껍게 어둡다
+      const ovProj = rd.xz.div(up.add(0.11));
+      const ovp = ovProj.mul(0.07).add(u.cloudShift.mul(0.5));
+      const ovDetail = noiseTex.sample(ovp).g.mul(0.6).add(noiseTex.sample(ovp.mul(3.3).add(u.cloudMorph)).b.mul(0.4));
+      const ovTone = ovDetail.mul(0.8).add(0.1).sub(up.mul(0.18)).clamp(0, 1);
+      const ovCol = mix(u.cloudShade, u.cloudLit, ovTone);
+      const ovAlpha = u.overcast.mul(0.94);
+      col.assign(mix(col, ovCol, ovAlpha));
+      cloudCover.assign(float(1).sub(cloudCover.oneMinus().mul(ovAlpha.oneMinus())));
+    }
+
     // Meet the haze exactly at the horizon so there is never a seam between land and sky.
     col.assign(mix(hazeColor(rd), col, smoothstep(0.0, 0.075, up)));
 
@@ -206,7 +221,7 @@ export function createAtmosphere({ renderer, scene, textures }) {
       const core = exp(ang.mul(ang).mul(-1 / (0.0082 * 0.0082))).mul(24).mul(float(1).sub(cloudCover.mul(0.6)));
       const halo = exp(ang.mul(-1 / 0.019)).mul(2.6).add(exp(ang.mul(-1 / 0.075)).mul(0.42));
       const tint = mix(u.sunColor, vec3(1.0, 0.93, 0.82), exp(ang.mul(-70)).mul(0.55));
-      col.addAssign(tint.mul(core.add(halo)).mul(u.sunVisible).mul(smoothstep(-0.004, 0.006, el)));
+      col.addAssign(tint.mul(core.add(halo)).mul(u.sunVisible).mul(smoothstep(-0.004, 0.006, el)).mul(float(1).sub(u.overcast.mul(0.97))));
 
       // 별: 해 질 때부터 보이고, 적도 좌표에 붙어서 항성시를 따라 북극성 둘레를 돈다. 구름과 달빛에 가려진다는 뜻
       const rdEq = vec3(dot(rd, u.eqX), dot(rd, u.eqY), dot(rd, u.eqZ)).toVar();
@@ -350,6 +365,7 @@ export function createAtmosphere({ renderer, scene, textures }) {
     u.cloudLit.value.copy(p.cloudLit);
     u.cloudShade.value.copy(p.cloudShade);
     u.cloudAmount.value = p.cloudAmount;
+    u.overcast.value = p.overcast ?? 0;
     u.stars.value = p.stars;
     u.lamps.value = p.lamps;
     u.groundBounce.value.copy(p.hemiGround).multiplyScalar(0.8);

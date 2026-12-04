@@ -21,9 +21,11 @@ if (!existsSync(CHROME)) {
   process.exit(0);
 }
 
-const sha = git('rev-parse', '--short', rev);
+// SMOKE_CURRENT=1 이면 커밋 전 작업 폴더를 그대로 시험한다는 뜻(성능 비교용). 작업 폴더는 지우지 않는다
+const current = process.env.SMOKE_CURRENT === '1';
+const sha = current ? `${git('rev-parse', '--short', rev)}+작업폴더` : git('rev-parse', '--short', rev);
 const work = mkdtempSync(join(tmpdir(), 'korea-smoke-'));
-const tree = join(work, 'tree');
+const tree = current ? ROOT : join(work, 'tree');
 const profile = join(work, 'profile');
 let chrome = null;
 let server = null;
@@ -31,20 +33,22 @@ let server = null;
 function cleanup() {
   try { chrome?.kill('SIGKILL'); } catch { /* 이미 끝남 */ }
   try { server?.close(); } catch { /* 이미 끝남 */ }
-  try { git('worktree', 'remove', '--force', tree); } catch { /* 없으면 넘어감 */ }
+  if (!current) { try { git('worktree', 'remove', '--force', tree); } catch { /* 없으면 넘어감 */ } }
   rmSync(work, { recursive: true, force: true });
 }
 const fail = (msg) => { console.log(`✗ 스모크 실패 (${sha}): ${msg}`); cleanup(); process.exit(1); };
 
 try {
   // 1. 푸시할 커밋만 꺼내 빌드한다 (작업 중인 파일이 섞이지 않게 한다는 뜻)
-  git('worktree', 'add', '--detach', tree, rev);
-  symlinkSync(join(ROOT, 'node_modules'), join(tree, 'node_modules'));
-  execFileSync(join(ROOT, 'node_modules/.bin/vite'), ['build'], { cwd: tree, stdio: 'pipe' });
+  const dist = join(work, 'dist');
+  if (!current) {
+    git('worktree', 'add', '--detach', tree, rev);
+    symlinkSync(join(ROOT, 'node_modules'), join(tree, 'node_modules'));
+  }
+  execFileSync(join(ROOT, 'node_modules/.bin/vite'), ['build', '--outDir', dist, '--emptyOutDir'], { cwd: tree, stdio: 'pipe' });
 
   // 2. 빌드 결과를 정적 서버로 띄운다
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
-  const dist = join(tree, 'dist');
   server = createServer((req, res) => {
     const p = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
     let file = join(dist, p === '/' ? 'index.html' : p);
@@ -60,7 +64,7 @@ try {
   chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--enable-unsafe-webgpu',
     '--window-size=1600,900', '--no-first-run', '--mute-audio', '--disable-frame-rate-limit', '--disable-gpu-vsync', 'about:blank'], { stdio: 'ignore' });
   const portFile = join(profile, 'DevToolsActivePort');
-  for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(100);
+  for (let i = 0; i < 300 && !existsSync(portFile); i++) await sleep(100);   // 30초. 크롬 첫 기동이 느린 날이 있었다는 뜻
   if (!existsSync(portFile)) fail('Chrome 디버그 포트가 열리지 않음');
   const port = readFileSync(portFile, 'utf8').split('\n')[0];
 
@@ -80,7 +84,9 @@ try {
   await send('Runtime.enable');
   await send('Page.enable');
   // 근정전(건물)과 월지(물 시뮬레이션)를 모두 열어 본다는 뜻. 쿼리를 직접 주면 그것만 연다
-  const queries = process.argv[3] ? [process.argv[3]] : ['stage=1&cam=hero', 'stage=11&cam=hero'];
+  // 시각과 날씨를 못박아 두는 건 기본 시작이 '지금 한국시'가 됐기 때문이다(밤에 찍으면 화면이 달라진다는 뜻)
+  const FIXED = 'date=2026-12-22&kst=16.2&weather=calm';
+  const queries = process.argv[3] ? [process.argv[3]] : [`stage=1&cam=hero&${FIXED}`, `stage=11&cam=hero&${FIXED}`];
   mkdirSync(join(ROOT, 'refs/smoke'), { recursive: true });
   const read = async () => (await send('Runtime.evaluate', { expression: "document.getElementById('loader-sub')?.textContent ?? ''", returnByValue: true }))?.result?.value ?? '';
   for (const query of queries) {
