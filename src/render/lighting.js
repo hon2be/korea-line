@@ -54,8 +54,9 @@ export function createLighting({ scene, camera, renderer, atmosphere }) {
       offset.copy(atmosphere.uniforms.lightDir.value).multiplyScalar(600);
       sun.position.copy(offset);
       sun.target.position.set(0, 0, 0);
-      sun.color.copy(p.sunColor);
-      sun.intensity = p.sunIntensity;
+      // 키 라이트는 해와 달빛을 세기대로 더한 것(밤엔 달이 그림자를 만든다는 뜻)
+      sun.color.copy(p.keyColor);
+      sun.intensity = p.keyIntensity;
       hemi.color.copy(p.hemiSky);
       hemi.groundColor.copy(p.hemiGround);
       hemi.intensity = p.hemiIntensity;

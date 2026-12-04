@@ -4,18 +4,30 @@ import { STAGES, stageReady, stageDone } from '../stages/index.js';
 const $ = (id) => document.getElementById(id);
 const pad = (n) => String(n).padStart(2, '0');
 
-/** 시간대 곡선 위치(0~1)를 사람이 읽는 말로 바꾼다는 뜻 */
-export function clockLabel(t) {
-  if (t < 0.22) return '황금빛 오후';
-  if (t < 0.5) return '해 질 녘';
-  if (t < 0.8) return '황혼';
-  return '푸른 시간';
+/** 해 고도(도)와 오전·오후로 사람이 읽는 말을 만든다는 뜻 */
+export function clockLabel(sunAlt, morning) {
+  if (sunAlt > 24) return '한낮';
+  if (sunAlt > 11) return morning ? '오전' : '오후';
+  if (sunAlt > 2) return morning ? '아침 햇살' : '황금빛 오후';
+  if (sunAlt > -2) return morning ? '해 뜰 녘' : '해 질 녘';
+  if (sunAlt > -7) return morning ? '새벽 여명' : '황혼';
+  if (sunAlt > -13) return '푸른 시간';
+  return '밤';
+}
+
+const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+/** 한국시 날짜·시각 글자. 예: 2026-12-22 (화) 17:03 KST */
+export function kstLabel(date, hours) {
+  const [y, m, d] = date.split('-').map(Number);
+  const min = Math.floor(hours * 60);
+  return `${date} (${WEEK[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}) ${pad(Math.floor(min / 60) % 24)}:${pad(min % 60)} KST`;
 }
 
 export function createHud({ onPick, enabled = true }) {
   const hud = $('hud');
   const lower = $('lower-third');
   let lowerTimer = 0;
+  let lastClock = '';
 
   const dots = $('stage-dots');
   STAGES.forEach((s, i) => {
@@ -44,7 +56,16 @@ export function createHud({ onPick, enabled = true }) {
       $('lt-name').textContent = s.name;
       $('lt-place').textContent = s.place + tag;
     },
-    setClock(t) { $('clock-label').textContent = clockLabel(t); },
+    /** 시간대 문구와 한국시 시계를 갱신한다. 글자가 바뀔 때만 DOM 을 건드린다는 뜻 */
+    setClock(p) {
+      const label = clockLabel(p.sunAlt, p.kstHours < 12);
+      const kst = kstLabel(p.date, p.kstHours);
+      const moon = `달 ${p.moonAlt > 0 ? '떠 있음' : '아래'} · 밝기 ${Math.round(p.moonIllum * 100)}%`;
+      const text = `${label} · ${kst}\n해 고도 ${p.sunAlt.toFixed(1)}° · ${moon}`;
+      if (text === lastClock) return;
+      lastClock = text;
+      $('clock-label').textContent = text;
+    },
     /** 명소에 들어설 때 하단 자막을 잠깐 보여 준다는 뜻 */
     flashTitle(seconds = 5.5) {
       lower.classList.add('show');

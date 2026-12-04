@@ -1,5 +1,5 @@
 // 코리아 라인. 20곳 명소를 한 곳씩 세워 놓고 카메라가 돌아다니며 찍는다는 뜻
-// URL 옵션: director=1 감독 모드로 시작 · physics=0 물리·물 소품 끔 · stage=1..20 · cam=hero|walk|low|drone|detail|crane · time=0..1 · hud=0 · dayspeed=1
+// URL 옵션: director=1 감독 모드로 시작 · physics=0 물리·물 소품 끔 · stage=1..20 · cam=hero|walk|low|drone|detail|crane · time=0..1 (예전 황금빛→푸른시간 트랙) · date=2026-12-22 · kst=17.0 (한국시, 소수 시) · hud=0 · dayspeed=1
 import * as THREE from 'three/webgpu';
 import { createRenderer, createPipeline, pixelRatioFor } from './render/pipeline.js';
 import { createNoiseTextures } from './render/noise-textures.js';
@@ -48,7 +48,14 @@ async function boot() {
   const post = createPipeline({ renderer, scene, camera });
   addEventListener('resize', () => { resize(); lighting.cameraChanged(); });
 
-  const tod = createTimeOfDay({ start: number('time', 0.06), speed: number('dayspeed', 0.5) });
+  // 날짜(date)와 한국시(kst)를 주면 그 시각으로 못박고, 안 주면 명소가 정한 time 트랙(해 고도)으로 시작한다는 뜻
+  const dateParam = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '') ? params.get('date') : undefined;
+  const tod = createTimeOfDay({
+    date: dateParam,
+    kst: params.has('kst') ? number('kst', 17) : null,
+    track: number('time', 0.06),
+    speed: number('dayspeed', 0.5),
+  });
   atmosphere.apply(tod.params);
   lighting.apply(tod.params);
 
@@ -82,7 +89,7 @@ async function boot() {
     state.current = built;
     scene.add(built.root);
     state.index = i;
-    tod.set(time ?? meta.time);   // URL 로 준 time 은 첫 입장에만 우선한다는 뜻
+    if (time !== null) tod.set(time); else tod.restart(meta.time);   // URL 로 준 time 은 첫 입장에만 우선한다는 뜻
     state.envDirty = true;
     atmosphere.apply(tod.params);
     lighting.apply(tod.params);
@@ -100,7 +107,7 @@ async function boot() {
     enterStage(next);
     return true;
   });
-  cameraman.on('cut', () => { if (cameraman.director && tod.t > 0.9) { tod.set(STAGES[state.index].time); state.envDirty = true; } });
+  cameraman.on('cut', () => { if (cameraman.director && tod.wantsNewDay) { tod.restart(STAGES[state.index].time); state.envDirty = true; } });
 
   loader.set(0.45, '명소를 세우는 중');
   const first = Math.max(0, number('stage', 1) - 1);
@@ -142,7 +149,7 @@ async function boot() {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     tod.update(dt);
-    hud.setClock(tod.t);
+    hud.setClock(tod.params);
     if (cameraman.update(dt)) lighting.cameraChanged();
     // 수동으로 둘러볼 때만 충돌체를 뚫지 않게 밀어낸다. 감독 모드의 샷은 대본대로라는 뜻
     if (physics && !cameraman.director) physics.pushOut(camera.position, 0.45);
