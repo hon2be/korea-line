@@ -7,13 +7,17 @@ import { LAYER } from './globals.js';
 
 const MAX_FAR = 650;
 const SPLITS = [17, 62, 200, MAX_FAR];
+const LIGHT_MARGIN = 750;
+const SHADOW_FAR = 3200;
+const FAR_HEADROOM = SHADOW_FAR - LIGHT_MARGIN;   // 마진 뒤로 남기는 깊이. 마진을 키우면 far 도 그만큼 같이 키운다는 뜻
 
 export function createLighting({ scene, camera, renderer, atmosphere }) {
+  let splits = SPLITS;   // 명소가 shadow 를 넘기면 setShadow 가 바꾼다는 뜻
   const sun = new THREE.DirectionalLight(0xffffff, 5);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 3200;       // must exceed lightMargin + the depth of the widest cascade
+  sun.shadow.camera.far = SHADOW_FAR; // must exceed lightMargin + the depth of the widest cascade
   sun.shadow.bias = -0.000018;
   sun.shadow.normalBias = 0;
   sun.shadow.radius = 1.6;
@@ -24,9 +28,9 @@ export function createLighting({ scene, camera, renderer, atmosphere }) {
     cascades: SPLITS.length,
     maxFar: MAX_FAR,
     mode: 'custom',
-    lightMargin: 750,                 // at a low sun a tree casts about ten times its height
+    lightMargin: LIGHT_MARGIN,        // at a low sun a tree casts about ten times its height
     customSplitsCallback: (count, near, far, target) => {
-      for (const split of SPLITS) target.push(Math.min(1, split / far));
+      for (const split of splits) target.push(Math.min(1, split / far));
     },
   });
   csm.fade = true;
@@ -41,6 +45,10 @@ export function createLighting({ scene, camera, renderer, atmosphere }) {
   for (const light of csm.lights) light.shadow.autoUpdate = false;
   // Long low-sun shadows are cast from far off, so the cascades that carry them get a softer edge.
   [1.6, 2.9, 2.4, 2.5].forEach((radius, i) => { csm.lights[i].shadow.radius = radius; });
+
+  // 캐스케이드마다 처음 bias 를 적어 둔다. far 를 늘리면 같은 미터 값이 되게 나눠 쓴다는 뜻
+  const biases = csm.lights.map((light) => light.shadow.bias);
+  const shadowNow = { maxFar: MAX_FAR, lightMargin: LIGHT_MARGIN, splits: SPLITS };
 
   const hemi = new THREE.HemisphereLight(0x9db8de, 0x8c6e48, 0.9);
   scene.add(hemi);
@@ -69,5 +77,29 @@ export function createLighting({ scene, camera, renderer, atmosphere }) {
     cameraChanged() {
       csm.updateFrustums();
     },
+    /**
+     * 명소가 넘기는 그림자 범위 { maxFar?, lightMargin?, splits? }. 안 넘기면(null) 근정전 기본값이라는 뜻.
+     * maxFar: 그림자가 그려지는 카메라 앞 거리(m), lightMargin: 해 쪽으로 캐스터를 더 담는 길이(m),
+     * splits: 캐스케이드 경계(m, 마지막이 maxFar). 높은 물체는 lightMargin ≥ (높이 + 지형 낙차) / sin(해 고도).
+     */
+    setShadow(opt) {
+      const margin = opt?.lightMargin ?? LIGHT_MARGIN;
+      const far = opt?.maxFar ?? MAX_FAR;
+      // splits 를 안 주면 앞 세 칸은 그대로 두고 마지막만 maxFar 로 맞춘다는 뜻 (maxFar 가 200 이하면 통째로 비율 축소)
+      splits = opt?.splits ?? (far === MAX_FAR ? SPLITS : far > SPLITS[2] ? [...SPLITS.slice(0, 3), far] : SPLITS.map((v) => (v * far) / MAX_FAR));
+      csm.maxFar = far;
+      csm.lightMargin = margin;
+      const depth = Math.max(SHADOW_FAR, margin + FAR_HEADROOM);
+      csm.lights.forEach((light, i) => {
+        light.shadow.camera.far = depth;
+        light.shadow.camera.updateProjectionMatrix();
+        light.shadow.bias = biases[i] * (SHADOW_FAR / depth);
+      });
+      sun.shadow.camera.far = depth;
+      shadowNow.maxFar = far; shadowNow.lightMargin = margin; shadowNow.splits = splits;
+      csm.updateFrustums();
+    },
+    /** 지금 적용 중인 그림자 범위(점검용)라는 뜻 */
+    get shadowConfig() { return { ...shadowNow, depth: sun.shadow.camera.far }; },
   };
 }

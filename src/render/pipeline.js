@@ -7,6 +7,9 @@ import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 // Above this many pixels the ratio is trimmed (never below 1) to hold 60 fps on an RTX 4060.
 const PIXEL_BUDGET = 2560 * 1440;
 
+/** 샷이 초점을 안 정했을 때 쓰는 거리(m)라는 뜻 */
+export const DEFAULT_FOCUS = 70;
+
 export async function createRenderer({ trackTimestamp = false } = {}) {
   const renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', trackTimestamp });
   await renderer.init();
@@ -43,7 +46,7 @@ export function createPipeline({ renderer, scene, camera }) {
     return mix(vec4(0), vec4(input.rgb.mul(keep), input.a), smoothstep(threshold, threshold.add(smoothWidth), v));
   };
   // 아주 약한 피사계 심도: 먼 산만 살짝 풀려 원근이 읽히게 한다는 뜻. 주소에 ?dof=0 을 주면 끈다
-  const focus = uniform(70);
+  const focus = uniform(DEFAULT_FOCUS);
   const wantDof = new URLSearchParams(location.search).get('dof') !== '0';
   let sharp = color;
   if (wantDof) {
@@ -54,8 +57,10 @@ export function createPipeline({ renderer, scene, camera }) {
     pipeline,
     scenePass,
     bloom: glow,
-    /** 초점 거리(m). 기본 70m 라는 뜻 (선택 인자, 안 쓰면 그대로) */
-    setFocus: (meters) => { focus.value = meters; },
+    /** 초점 거리(m). 안 주면 기본 70m 로 돌아간다는 뜻 (cameraman 이 샷마다 부른다) */
+    setFocus: (meters = DEFAULT_FOCUS) => { focus.value = meters; },
+    /** 지금 초점 거리(m), 점검용이라는 뜻 */
+    get focusDistance() { return focus.value; },
     /**
      * An eye wide open in the dark of a tunnel: the daylight beyond the mouth is then a real, overwhelming
      * light source, so it spills over the arch and lifts the blacks around it. `open` 0..1 follows that eye;
